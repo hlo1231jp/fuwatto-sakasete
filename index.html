@@ -307,7 +307,7 @@ const FONT="'Zen Maru Gothic','Hiragino Maru Gothic ProN','Rounded Mplus 1c','Me
 //  データ(保存するもの)
 // =====================================================================
 const SAVE_KEY='fs_save1';
-const DEF={st:0,prog:0,tot:-1,blooms:0,fl:{},fr:{},it:{},col:0,vol:{m:0.25,b:0.7,s:0.85,v:0.9},eggs:0,sinceNiji:0,sinceJack:0,limit:0,first:1,placed:[],stage:0,cur:0,sres:{},weak:[],master:0,team:[]};
+const DEF={st:0,prog:0,tot:-1,blooms:0,fl:{},fr:{},it:{},col:0,vol:{m:0.25,b:0.7,s:0.85,v:0.9},eggs:0,sinceNiji:0,sinceJack:0,limit:0,first:1,placed:[],stage:0,cur:0,sres:{},weak:[],master:0,team:[],wear:0};
 let G=JSON.parse(JSON.stringify(DEF));
 try{ const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if(s) G=Object.assign(G,s); }catch(_){}
 function save(){ if(SIM) return; try{ localStorage.setItem(SAVE_KEY,JSON.stringify(G)); }catch(_){} }
@@ -649,7 +649,7 @@ function afterBloom(b){
   // たまごの ちゅうせん(ハズレなし)。2026-11-30 パチスロ風の リーチ・おおあたり・フィーバーは 本人の指定で やめた
   const egg=(b.L>=5&&Math.random()<0.15)||Math.random()<0.06||G.blooms-(G.lastEggBloom||0)>=7; if(egg) Q.push({k:'egg'});   // 計算を じゃましない ように ひかえめ
   if(!SIM) save(); }
-function runQueue(){ if(state!=='play'||!Q.length) return false; const q=Q.shift(); if(q.k==='map'){ openMap(); return true; } if(q.k==='next'){ startStage(nextStageIdx()); V('next',1); return true; } if(q.k==='join'){ startJoin(q.m); return true; }
+function runQueue(){ if(state!=='play'||!Q.length) return false; const q=Q.shift(); if(q.k==='map'){ openMap(); return true; } if(q.k==='next'){ startStage(nextStageIdx()); V('next',1); return true; } if(q.k==='join'){ startJoin(q.m); return true; } if(q.k==='dress'){ startDress(); return true; }
   if(q.k==='reach') startReach(q.jl); else if(q.k==='egg') startEgg(q.r); else if(q.k==='henshin') startHenshin(); else if(q.k==='fever') startFever(); return true; }
 
 // =====================================================================
@@ -855,7 +855,7 @@ function genProb(st,i){ let k=st.k, a,b,c,x,s,t=Math.random();
 let STG={on:false,t:0,blooms:0,ok:0,goal:10}, QZ=null;
 const curCourse=()=>G.stage>=0?COURSE[G.stage]:REVIEW;
 // ステージ:あそびながら 問題が つぎつぎ 出る(いつも 1問)。正解が goal こ たまったら クリア
-function startStage(i){ G.stage=i; const c=curCourse(); STG={on:true,t:0,blooms:0,ok:0,goal:c.k==='dan'?12:Math.max(10,c.q)};
+function startStage(i){ G.stage=i; const c=curCourse(); STG={on:true,t:0,blooms:0,ok:0,fast:0,goal:c.k==='dan'?12:Math.max(10,c.q)};
   QZ={n:0,p:null,phase:'wait',wt:2.2,res:[],tries:0,hint:false,bubs:[],okT:0,shown:T,seen:[]}; state='play'; Q.length=0;
   pop(i>=0?`ステージ ${i+1}`:'おさらい',W/2,H*0.42,{size:30,style:'gold',life:2.0,vy:0}); pop(c.n,W/2,H*0.5,{size:24,style:'pink',life:2.0,vy:0});
   V('nazostart',2)||V('start',2); sfx.chime(); log('stage',i); save(); }
@@ -884,16 +884,17 @@ function probTap(x,y){ if(!probOn()) return false; const q=QZ;
   const b=qBoard(); if(y>b.by&&y<b.by+b.bh&&x>14&&x<W-14){ if(q.phase==='ok') q.okT=9; else sparkle(x,y,4); return true; }
   return false; }
 function answer(b){ const q=QZ, p=q.p;
-  if(b.val===p.ans){ b.st='ok'; b.t=0; q.phase='ok'; q.okT=0; q.res.push(q.tries===0); STG.ok++; sfx.pop(6); sfx.stamp(2); sparkle(b.x,b.y,30,null,240); flash(0.15,'#fff6fb');
+  if(b.val===p.ans){ b.st='ok'; b.t=0; q.phase='ok'; q.okT=0; q.res.push(q.tries===0); STG.ok++; if(G.stage>=0&&G.wear!==G.stage&&STG.ok===Math.ceil(STG.goal/2)) Q.push({k:'dress'}); sfx.pop(6); sfx.stamp(2); sparkle(b.x,b.y,30,null,240); flash(0.15,'#fff6fb');
     if(!(p.kuku&&V('k'+p.kuku[0]+p.kuku[1],3))) V(pick(['seikai','seikai2','suteki','jouzu']),2);
     // ごほうび:たねが どっさり びんへ+お花
     suckFairies(b.x,b.y,q.tries===0);
     for(let i=0;i<2;i++) plantFlower(rnd(18,W-18),rnd(GY+14,H-30),{instant:1});
     if(STG.ok===STG.goal-3&&!SIM) pop('あと すこし!',W/2,qBoard().by+qBoard().bh+90,{size:22,style:'gold'});
     if(q.tries>0) weakAdd(p); else if(p.rev) weakDel(p);
+    fastPraise(T-q.shown,q.tries===0,p);
     teamHop=T; { const tm=teamNow(); if(tm.length&&Math.random()<0.3) V(pick(tm).cheer,1,0.9); }
     log('ok',q.tries===0?1:0); }
-  else { b.st='no'; b.t=0; q.tries++; q.hint=true; sfx.boing(); shake(1); if(q.tries===1) V('oshii2',2); log('ng'); } }
+  else { b.st='no'; b.t=0; q.tries++; q.hint=true; STG.fast=0; sfx.boing(); shake(1); if(q.tries===1) V('oshii2',2); log('ng'); } }
 // 正解の ごほうび:まわりの ようせいが うずを まいて びんに すいこまれる(すくないときは わきでてから)
 function suckFairies(x,y,rain){ const free=fairies.filter(f=>f.pop<0&&!f.popK&&!f.suck&&!f.big);
   free.sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));
@@ -909,6 +910,24 @@ function updateSuck(f,dt){ const s=f.suck; s.t+=dt; if(s.t<s.d){ f.ph+=dt*12; re
   if(!SIM&&Math.random()<0.5) part({k:'spark',x:f.x,y:f.y,vx:rnd(-20,20),vy:rnd(-20,20),t:0,life:0.35,s:3,c:f.rain?rainbowCol(T+s.n*0.1):`hsl(${f.hue},90%,85%)`});
   if(k>=1){ addSeed(f.rain); addSeed(f.rain); if(!SIM){ if(ok()) mbox(AC.currentTime+0.003,pf(s.n,523.25),0.08,0.4); sparkle(JX+rnd(-20,20),JY+rnd(0,20),4); } jar.wob=0.3; return true; }
   return false; }
+// はやく 答えた:1回目で せいかい かつ 4秒いない(ひっさん・大きい数は 6秒)
+const FAST_W=['はやい!','すごく はやい!','スピード スター!','ちょう はやい!!','いなずまの はやさ!!','でんせつの はやさ!!!'];
+function fastPraise(dt,first,p){ const lim=(p.vis&&p.vis.k==='col')||String(p.ans).length>2?6:4;
+  if(!first||dt>lim){ STG.fast=0; return; }
+  const n=STG.fast=(STG.fast||0)+1, L=Math.min(6,n), y=qBoard().by+qBoard().bh+96;
+  log('fast',n); if(SIM) return;
+  pop(FAST_W[L-1],W/2,y,{size:24+L*5,style:L>=3?'rainbow':'gold',life:1.3,vy:-20});
+  sfx.kira(); if(L>=2){ sfx.up(); sparkle(W/2,y,16+L*8,null,200+L*30); }
+  if(L>=2) V(['','iine','sugoi','nice','tensai','densetsu','densetsu'][L],2,0.5);
+  if(L>=3){ flash(0.25+L*0.06,'#fff6fb'); confetti(30+L*25); shake(L>=5?3:2); }
+  if(L>=4){ for(let i=0;i<L-2;i++) setTimeout2(0.1+i*0.18,()=>firework(rnd(40,W-40),rnd(90,GY-40))); S('cheer',0.35+L*0.05,1,0.1); }
+  if(L>=5){ petals(40); for(let i=0;i<20;i++) hearts(rnd(0,W),rnd(-30,40),1); S('stadium',0.4,1,0.2); }
+  FX.speedT=T; }
+// つづけて はやいあいだ:画面の ふちが 虹色に 光り、レベル3から 集中線
+function drawSpeedAura(t){ const n=STG.on?(STG.fast||0):0; if(n<2||SIM) return; const L=Math.min(6,n), a=Math.min(1,0.25+L*0.12), w=6+L*4;
+  cx.save(); cx.globalAlpha=a*(0.75+Math.sin(t*8)*0.25); cx.lineWidth=w; cx.strokeStyle=rainbowCol(t*0.6); cx.strokeRect(w/2,w/2,W-w,H-w);
+  if(L>=3&&T-(FX.speedT||-9)<1.2){ const k=1-(T-FX.speedT)/1.2; cx.globalAlpha=k*0.5; cx.strokeStyle='#fff'; cx.lineWidth=2; for(let i=0;i<18+L*4;i++){ const ang=i/(18+L*4)*Math.PI*2+t, r1=Math.max(W,H)*0.45, r2=r1*(0.75+Math.random()*0.1); cx.beginPath(); cx.moveTo(W/2+Math.cos(ang)*r1,H*0.45+Math.sin(ang)*r1); cx.lineTo(W/2+Math.cos(ang)*r2,H*0.45+Math.sin(ang)*r2); cx.stroke(); } }
+  cx.restore(); }
 function weakAdd(p){ if(p.rev||G.weak.some(w=>w.txt===p.txt)) return; G.weak.push({txt:p.txt,ans:p.ans,vis:p.vis,extra:p.extra,kuku:p.kuku,choices:p.choices}); if(G.weak.length>24) G.weak.shift(); }
 function weakDel(p){ G.weak=G.weak.filter(w=>w.txt!==p.txt); }
 function clearStage(){ const q=QZ, ok=q.res.filter(Boolean).length, acc=ok/Math.max(1,q.res.length), hm=acc>=0.9?3:acc>=0.7?2:1;
@@ -920,6 +939,17 @@ function clearStage(){ const q=QZ, ok=q.res.filter(Boolean).length, acc=ok/Math.
 // クリアの あとは へんしん → たまご → そのまま つぎの ステージへ(ちずは 左上の 🗺 から)
 function endQuiz(){ const q=QZ, si=G.stage; QZ=null; STG.on=false; state='play'; musDuckTo(1); heroPose='happy'; heroT=1;
   Q.push({k:'henshin'}); const m=TEAM.find(m2=>m2.at===si&&!G.team.includes(m2.id)); if(m) Q.push({k:'join',m}); Q.push({k:'egg',r:q.hm>=3?1:0}); Q.push({k:'next'}); }
+// ---- ドレスアップ(ステージの とちゅうで 衣装が かわる)----
+let DR=null;
+function startDress(){ DR={t:0}; state='dress'; musDuckTo(0.5); V('henshin',3); sfx.swish(); heroPose='henshin'; heroT=3; log('dress',G.stage); }
+function updateDress(dt){ const d=DR; d.t+=dt;
+  if(d.t>=1.1&&!d.sw){ d.sw=1; G.wear=G.stage; save(); flash(0.8); S('cure',0.7); sfx.jingle(9); if(!SIM){ confetti(120); sparkle(HX,HY-60,50,null,320); } }
+  if(d.t>=1.5&&!d.v){ d.v=1; V(pick(['kawaii','suteki','flower']),3); }
+  if(d.t>=3.0){ DR=null; state='play'; musDuckTo(1); heroPose='happy'; heroT=1; } }
+function drawDress(t){ const d=DR; if(!d) return; const tt=d.t;
+  cx.fillStyle=`rgba(255,240,250,${Math.min(0.35,tt*0.5)})`; cx.fillRect(0,0,W,H);
+  if(tt<1.4){ for(let i=0;i<6;i++){ cx.strokeStyle=`hsla(${i*60+t*240},90%,72%,.9)`; cx.lineWidth=7; cx.beginPath(); for(let a=0;a<6;a+=0.2){ const rr=80-a*8+Math.sin(tt*6+i)*8; cx.lineTo(HX+Math.cos(a+tt*9+i)*rr,HY+20-a*20+i*4); } cx.stroke(); } }
+  if(tt>1.1){ const a=Math.min(1,(tt-1.1)*3), s=1+Math.max(0,0.4-(tt-1.1)); cx.save(); cx.translate(W/2,H*0.2); cx.scale(s,s); txt('ドレスアップ!',0,0,40,'rainbow',a); cx.restore(); } }
 // ---- たんていの なかま(ステージを すすめると ふえる。オリジナルの キャラクター)----
 const TEAM=[{id:'blue',n:'ルル',at:3,c:'#5ec8ff',cheer:'c_blue'},{id:'yellow',n:'ポポ',at:9,c:'#ffc93c',cheer:'c_yellow'},{id:'purple',n:'ミミ',at:16,c:'#b38bff',cheer:'c_purple'},{id:'red',n:'ココ',at:22,c:'#ff7a8a',cheer:'c_red'}];
 const DEMO=/[?&]demo/.test(location.search);   // 見学用:?demo で なかまを ぜんいん 表示
@@ -941,7 +971,7 @@ function drawJoin(t){ const j=JN; if(!j) return; const k=ease(Math.min(1,(j.t-0.
   if(j.t>0.6) txt('あたらしい なかま!',W/2,H*0.12,32,'rainbow',Math.min(1,(j.t-0.6)*3));
   if(j.t>1.4){ const a=Math.min(1,(j.t-1.4)*3); txt('いっしょに なぞとき!',W/2,H*0.76,30,'gold',a); } }
 function drawTeam(t,front){ const tm=teamNow(); if(!tm.length) return; const slots=[[-108,24,124],[108,24,124],[-60,-4,104],[60,-4,104]];
-  tm.forEach((m,i)=>{ const sl=slots[i], isFront=i<2; if(isFront!==front) return; const key='team_'+m.id; if(!artOk(key)) return; const im=ART.img[key], h=sl[2], w=h*im.width/im.height;
+  tm.forEach((m,i)=>{ const sl=slots[i], isFront=i<2; if(isFront!==front) return; let key='tm_'+m.id+'_'+OUTFIT_THEME[Math.min(G.wear|0,OUTFIT_THEME.length-1)]; if(!artOk(key)) key='team_'+m.id; if(!artOk(key)) return; const im=ART.img[key], h=sl[2], w=h*im.width/im.height;
     const hop=(T-teamHop)<1.2?-Math.abs(Math.sin((T-teamHop-i*0.08)*9))*16*Math.max(0,1-(T-teamHop)/1.2):0, bob=Math.sin(t*2.2+i*1.3)*3;
     const x=HX+sl[0], y=HY+40+sl[1];
     cx.fillStyle='rgba(0,0,0,.12)'; cx.beginPath(); cx.ellipse(x,y,h*0.18,5,0,0,7); cx.fill();
@@ -1030,7 +1060,7 @@ function drawProblem(t){ if(!probOn()) return; const q=QZ, p=q.p, {by,bh}=qBoard
   if(solved&&p.kuku) txt(KUKU[p.kuku[0]][p.kuku[1]-1],W/2,by+bh-16,20,'gold');
   cx.restore();
   for(const b of q.bubs) drawAnsBubble(b,t);
-  if(q.phase==='q'&&T-q.shown>4&&!SIM){ const b=q.bubs.find(b2=>b2.st==='idle'); if(b) hand(b.x+22,b.y+34+Math.sin(t*6)*5); } }
+}
 
 // ---- じぶんで テスト(tools/sim.py が呼ぶ):問題を たくさん作って こたえと 条件を しらべる ----
 function genCheck(){ const err=[];
@@ -1118,7 +1148,7 @@ function update(dt){ T+=dt;
     if(k>=1){ seeds.splice(i,1); addSeed(s.rain); continue; }
     const e=ease(k); s.x=lerp(s.sx,JX+rnd(-8,8),e); s.y=lerp(s.sy,JY+16,e)-Math.sin(k*Math.PI)*60; }
   jar.wob=Math.max(0,jar.wob-dt); jar.full=Math.max(0,jar.full-dt); jar.shown+=(jar.n-jar.shown)*Math.min(1,dt*12);
-  if(state==='bloom') updateBloom(dt); else if(state==='reach') updateReach(dt); else if(state==='egg') updateEgg(dt); else if(state==='henshin') updateHenshin(dt); else if(state==='quiz') updateQuiz(dt); else if(state==='join') updateJoin(dt);
+  if(state==='bloom') updateBloom(dt); else if(state==='reach') updateReach(dt); else if(state==='egg') updateEgg(dt); else if(state==='henshin') updateHenshin(dt); else if(state==='quiz') updateQuiz(dt); else if(state==='join') updateJoin(dt); else if(state==='dress') updateDress(dt);
   if(fever>0&&state!=='henshin'&&state!=='egg'){ fever=Math.max(0,fever-dt); if(fever===0) feverEnding=true; }
   if(feverEnding&&state==='play'){ feverEnding=false; feverEnd=T; musSet('normal'); if(jar.n>0) startBloom(true); }
   updateEvents(dt);
@@ -1160,6 +1190,7 @@ function tap(x,y,pid){
   if(state==='sleep') return;
   if(state==='quiz'){ quizTap(x,y); return; }
   if(state==='join'){ joinTap(); sparkle(x,y,6); return; }
+  if(state==='dress'){ sparkle(x,y,6); if(DR&&DR.t>1.8) DR.t=Math.max(DR.t,2.6); return; }
   if(state==='egg'){ eggTap(); sparkle(x,y,6); return; }
   if(state==='henshin'){ sparkle(x,y,8); sfx.note(); if(HS.t>2&&HS.sw){ HS.t=Math.max(HS.t,HS_T()-0.6); } return; }
   if(state==='reach'){ sparkle(x,y,6); sfx.note(); return; }
@@ -1207,7 +1238,10 @@ function recolor(k,hue){ const key=k+'@'+hue; if(ART.rc[key]) return ART.rc[key]
     g.putImageData(d,0,0); }catch(e){}
   ART.rc[key]=c; return c; }
 const PAL_HUE=[330,270,200,45];
-function heroArtKey(){ const tier=G.st>=20?3:G.st>=10?2:1, pose=(heroPose==='happy'||heroPose==='excite')?'happy':(heroPose==='spin'||heroPose==='henshin')?'pose':'idle';
+// ステージごとの 衣装(tools/make_outfit_jobs.py の STAGE と同じ)。主人公は hsNN、なかまは tm_<色>_<テーマ>
+const OUTFIT_THEME=["detective", "detective", "detective", "kimono", "kimono", "kimono", "patissier", "patissier", "patissier", "hakama", "gradeup", "space", "space", "space", "mermaid", "mermaid", "mermaid", "ball", "ball", "ball", "goddess", "goddess", "goddess", "idol", "idol", "idol", "angel", "master"];
+const pad2=n=>String(n).padStart(2,'0');
+function heroArtKey(){ const w=G.wear|0; if(w>=1&&artOk('hs'+pad2(w+1))) return 'hs'+pad2(w+1); const tier=1, pose=(heroPose==='happy'||heroPose==='excite')?'happy':(heroPose==='spin'||heroPose==='henshin')?'pose':'idle';
   for(const k of [`hero${tier}_${pose}`,`hero${tier}_idle`,`hero1_${pose}`,'hero1_idle']) if(artOk(k)) return k; return null; }
 function drawHeroArt(x,y,t){ const k=heroArtKey(); if(!k) return false; const im=G.col?recolor(k,PAL_HUE[G.col]):ART.img[k], pose=heroPose;
   let bob=Math.sin(t*2.2)*4, rot=0, sx=1, sy=1;
@@ -1380,7 +1414,7 @@ function drawBigNum(e,x,y,size,a=1){ const parts=jnum(e); cx.save(); cx.globalAl
   ws.forEach(([a1,a2])=>tw+=a1+a2+size*0.12); let sx=x-tw/2; const sc2=Math.min(1,(W-20)/tw); cx.translate(x,y); cx.scale(sc2,sc2); cx.translate(-x,-y);
   parts.forEach(([n,u,yomi],i)=>{ const [a1,a2]=ws[i]; txt(n,sx+a1/2,y,size,i===0?'rainbow':'gold'); if(u){ txt(u,sx+a1+a2/2,y+size*0.08,size*0.7,'pink'); txt(yomi,sx+a1+a2/2,y-size*0.62,size*0.28,'gold'); } sx+=a1+a2+size*0.12; });
   cx.restore(); }
-function drawHUD(t){ if(state==='quiz'||state==='join') return;
+function drawHUD(t){ if(state==='quiz'||state==='join'||state==='dress') return;
   // けいさんタイムまで の ゲージ(数字は出さない)。上に ステージの なまえ
   const c=curCourse(), k=STG.on?clamp(STG.ok/STG.goal,0,1):0; gaugeShown+=(k-gaugeShown)*0.1; const gx=W/2, gy=40, near=gaugeShown>0.85;
   cx.save(); cx.translate(gx+(near?Math.sin(t*30)*2:0),gy); cx.fillStyle='rgba(255,255,255,.75)'; rrect(-92,-20,184,40,20); cx.fill();
@@ -1463,6 +1497,8 @@ function render(){ const t=T; cx.setTransform(DPR*SC,0,0,DPR*SC,0,0);
   if(state==='henshin') drawHenshin(t);
   if(state==='quiz') drawQuiz(t);
   if(state==='join') drawJoin(t);
+  if(state==='dress') drawDress(t);
+  drawSpeedAura(t);
   drawProblem(t);
   for(const p of FX.pops){ const k=p.t/p.life, a=k<0.8?1:1-(k-0.8)/0.2, s=1+Math.max(0,0.35-p.t*1.6); txt(p.text,p.x,p.y,p.size*s,p.style,a); }
   // ヒント:ゆびが ようせいを さす(さいしょ)
@@ -1543,27 +1579,23 @@ function dbgOverlay(){ cx.setTransform(DPR*SC,0,0,DPR*SC,0,0);
 function renderDbg(){ const B2=$('dbgBody'); const btn=(label,fn,on)=>`<button data-a="${fn}" class="${on?'on':''}">${label}</button>`;
   B2.innerHTML=`<h2 style="margin:0 0 6px">🐞 デバッグ</h2>
   <h3>ステージ</h3><select id="dbgSt">${COURSE.map((c,i)=>`<option value="${i}" ${i===(DBG.sel??G.stage)?'selected':''}>${i+1}. ${c.n}</option>`).join('')}<option value="-1">おさらい</option></select>
-  ${btn('このステージへ','go')}${btn('いまのステージを クリア','clear')}${btn('ステージを ぜんぶ ひらく','unlock')}
-  <h3>けいさん</h3>${btn('正解を 光らせる','show',DBG.show)}${btn('自動で 正解','auto',DBG.auto)}${btn('つぎの問題','next')}
-  <h3>はやさ</h3>${[1,2,4].map(v=>btn('×'+v,'sp'+v,DBG.speed===v)).join('')}
-  <h3>なかま</h3>${TEAM.map((m,i)=>btn(['青','黄','紫','赤'][i]+'を よぶ','join'+i)).join('')}${btn('ぜんいん ならべる','teamall')}${btn('なかま なし','teamnone')}
-  <h3>衣装・お庭</h3>${btn('探偵服(st0)','st0')}${btn('プリンセス(st10)','st10')}${btn('クイーン(st20)','st20')}${btn('へんしん','henshin')}
-  <h3>演出</h3>${btn('びんを いっぱい','jar')}${btn('たまご(にじ)','egg')}${btn('ユニコーン','uni')}${btn('ながれぼし','star')}${btn('ちょうちょ','bfly')}
-  <h3>データ</h3>${btn('よわい問題を けす','weak')}${btn('ぜんぶ リセット','reset')}`;
+  <div style="margin-top:10px">${btn('このステージへ','go')}${btn('いまのステージを クリア','clear')}${btn('この衣装を 着る','wear')}</div>
+  <div style="margin-top:10px">${btn('自動で 正解','auto',DBG.auto)}${btn('×4','sp4',DBG.speed===4)}</div>`;
   $('dbgSt').onchange=e=>{ DBG.sel=+e.target.value; };
   B2.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>dbgDo(b.dataset.a)); }
 function dbgDo(a){ const close=()=>closeOv();
-  if(a==='go'){ close(); state='play'; B=E=HS=JN=null; startStage(+$('dbgSt').value); return; }
+  if(a==='go'){ close(); state='play'; B=E=HS=JN=null; G.cur=Math.max(G.cur,+$('dbgSt').value); startStage(+$('dbgSt').value); return; }
   if(a==='clear'){ close(); if(STG.on&&QZ){ STG.ok=STG.goal; if(!QZ.res.length) QZ.res=[true]; if(state==='play') clearStage(); else { QZ.phase='ok'; QZ.okT=9; QZ.p=QZ.p||{kuku:null}; } } return; }
   if(a==='unlock'){ G.cur=COURSE.length-1; save(); renderDbg(); return; }
   if(a==='show'){ DBG.show=!DBG.show; renderDbg(); return; }
   if(a==='auto'){ DBG.auto=!DBG.auto; renderDbg(); return; }
   if(a==='next'){ close(); if(STG.on&&QZ) newProb(); return; }
-  if(a.startsWith('sp')){ DBG.speed=+a.slice(2); renderDbg(); return; }
+  if(a==='sp4'){ DBG.speed=DBG.speed===4?1:4; renderDbg(); return; }
   if(a.startsWith('join')){ close(); state='play'; startJoin(TEAM[+a.slice(4)]); return; }
   if(a==='teamall'){ G.team=TEAM.map(m=>m.id); save(); renderDbg(); return; }
   if(a==='teamnone'){ G.team=[]; G.cur=Math.min(G.cur,TEAM[0].at); save(); renderDbg(); return; }
-  if(a.startsWith('st')&&/^st\d+$/.test(a)){ G.st=+a.slice(2); layoutStage(); save(); close(); return; }
+  if(a==='wear'){ G.wear=Math.max(0,+$('dbgSt').value); save(); close(); return; }
+  if(a==='dress'){ close(); if(state==='play'){ G.stage=Math.max(0,+$('dbgSt').value); G.wear=-1; startDress(); } return; }
   if(a==='henshin'){ close(); if(state==='play') startHenshin(); return; }
   if(a==='jar'){ close(); jar.n=60; jar.shown=60; return; }
   if(a==='egg'){ close(); if(state==='play') startEgg(2); return; }
