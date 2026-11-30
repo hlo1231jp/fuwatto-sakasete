@@ -872,7 +872,7 @@ function startStage(i){ G.stage=i; const c=curCourse(); STG={on:true,t:0,blooms:
 const probOn=()=>!!(STG.on&&QZ&&QZ.p&&(state==='play'||state==='bloom'));
 // 問題カードの大きさ(ふだんは 式だけの 小さいカード。ヒント・ひっさんの ときは 大きく)
 // たし算(「あと いくつで10」もふくむ)は 補助の図を 出さない(本人の指定)
-const noAid=p=>p.txt.includes('+')||p.vis.k==='ten';
+const noAid=p=>true;   // 2026-12-01 すべての問題で 図は 出さない(式と 答え だけ)
 function qBoard(){ const q=QZ, p=q&&q.p; if(!p) return {by:84,bh:0}; const big=p.vis.k==='col'||((q.hint||q.phase==='ok')&&p.vis.k!=='none'&&!noAid(p)); return {by:84,bh:p.vis.k==='col'?206:big?226:86}; }
 function fairyMinY(){ if(!probOn()) return 90; const b=qBoard(); return Math.min(GY-70,b.by+b.bh+84); }
 function newProb(){ const q=QZ, c=curCourse(); let p;
@@ -1091,7 +1091,6 @@ function drawProblem(t){ if(!probOn()) return; const q=QZ, p=q.p, {by,bh}=qBoard
   if(p.rev) numT('おさらい',bx+40,by+40,12,'#c07a00');
   if(p.vis.k==='col') drawCol(p,bx,by-6,bw,bh,solved&&!noAid(p)?true:solved,q.hint&&!noAid(p),noAid(p));
   else { const len=p.txt.length, size=len>16?21:len>12?25:len>8?32:40; txtQ(p.txt,W/2,by+50,size,solved,p.ans); if(bh>100&&!noAid(p)) drawVis(p,bx,by+80,bw,bh-96,true,t); }
-  if(solved&&p.kuku) txt(KUKU[p.kuku[0]][p.kuku[1]-1],W/2,by+bh-16,20,'gold');
   cx.restore();
   for(const b of q.bubs) drawAnsBubble(b,t);
 }
