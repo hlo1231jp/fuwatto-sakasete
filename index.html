@@ -16,7 +16,7 @@ html,body{ margin:0; height:100%; overflow:hidden; background:#ffe6f2; touch-act
 #c{ position:fixed; inset:0; width:100%; height:100%; display:block; }
 .hb{ position:fixed; top:max(8px,env(safe-area-inset-top)); width:54px; height:54px; border-radius:50%; border:3px solid #fff; background:rgba(255,255,255,.75);
   font-size:28px; line-height:48px; text-align:center; box-shadow:0 3px 10px rgba(200,80,150,.25); z-index:5; padding:0; cursor:pointer; }
-#bBook{ right:12px; } #bCol{ right:12px; top:calc(max(8px,env(safe-area-inset-top)) + 62px); }
+#bBook{ right:12px; } #bCol{ right:12px; top:auto; bottom:max(10px,env(safe-area-inset-bottom)); }
 #bBook.glow{ animation:glow 1s infinite alternate; }
 @keyframes glow{ from{ box-shadow:0 0 6px 2px #fff6a8; } to{ box-shadow:0 0 22px 10px #ffd84a; } }
 #bPar{ left:6px; top:auto; bottom:max(6px,env(safe-area-inset-bottom)); width:34px; height:34px; font-size:16px; line-height:28px; opacity:.45; }
@@ -510,7 +510,7 @@ const hero={x:0,y:0,jump:0,spin:0};
 // --- ようせい(しゃぼん玉) ---
 const HUES=[330,50,200,270,15];
 function spawnCluster(){ if(fever<=0&&state==='play'&&Math.random()<0.09){ spawnSpecial(pick(['big','big','sleep','gold'])); return; }
-  const n=ri(3,6), cxp=rnd(40,W-40), cyp=rnd(110,GY-10), rain=fever>0||Math.random()<0.06;
+  const n=ri(3,6), cxp=rnd(40,W-40), cyp=rnd(fairyMinY()+20,GY-10), rain=fever>0||Math.random()<0.06;
   for(let i=0;i<n;i++){ const a=Math.random()*6.283, d=rnd(0,34);
     fairies.push({x:clamp(cxp+Math.cos(a)*d,24,W-24),y:clamp(cyp+Math.sin(a)*d,90,GY+10),vx:rnd(-14,14),vy:rnd(-8,8),r:rnd(17,23),ph:Math.random()*6.283,
       hue:pick(HUES),rain:rain||(Math.random()<0.04),pop:-1,popK:0,born:T,sq:0}); } }
@@ -629,7 +629,7 @@ function afterBloom(b){
   if(b.jl>=2&&fever<=0&&!(STG.on&&STG.t>28)&&T-lastReach>20&&T-feverEnd>30&&!b.auto&&Math.random()<(b.jl>=3?0.7:0.35)){ lastReach=T; Q.push({k:'reach',jl:b.jl}); }
   else { egg=b.L>=5||Math.random()<0.12+b.n*0.003||G.blooms-(G.lastEggBloom||0)>=5; if(egg) Q.push({k:'egg'}); }
   if(!SIM) save(); }
-function runQueue(){ if(state!=='play'||!Q.length) return false; const q=Q.shift(); if(q.k==='map'){ openMap(); return true; }
+function runQueue(){ if(state!=='play'||!Q.length) return false; const q=Q.shift(); if(q.k==='map'){ openMap(); return true; } if(q.k==='next'){ startStage(nextStageIdx()); V('next',1); return true; }
   if(q.k==='reach') startReach(q.jl); else if(q.k==='egg') startEgg(q.r); else if(q.k==='henshin') startHenshin(); else if(q.k==='fever') startFever(); return true; }
 
 // =====================================================================
@@ -832,52 +832,56 @@ function genProb(st,i){ let k=st.k, a,b,c,x,s,t=Math.random();
   return PR('1 + 1',2,{k:'none'}); }
 
 // ---- ステージの すすみかた ----
-let STG={on:false,t:0,blooms:0}, QZ=null;
+let STG={on:false,t:0,blooms:0,ok:0,goal:10}, QZ=null;
 const curCourse=()=>G.stage>=0?COURSE[G.stage]:REVIEW;
-function startStage(i){ G.stage=i; STG={on:true,t:0,blooms:0}; jar.n=0; jar.shown=0; state='play'; Q.length=0;
-  const c=curCourse(); pop(i>=0?`ステージ ${i+1}`:'おさらい',W/2,H*0.22,{size:30,style:'gold',life:2.2,vy:0}); pop(c.n,W/2,H*0.3,{size:26,style:'pink',life:2.2,vy:0});
+// ステージ:あそびながら 問題が つぎつぎ 出る(いつも 1問)。正解が goal こ たまったら クリア
+function startStage(i){ G.stage=i; const c=curCourse(); STG={on:true,t:0,blooms:0,ok:0,goal:c.k==='dan'?12:Math.max(10,c.q)};
+  QZ={n:0,p:null,phase:'wait',wt:2.2,res:[],tries:0,hint:false,bubs:[],okT:0,shown:T,seen:[]}; state='play'; Q.length=0;
+  pop(i>=0?`ステージ ${i+1}`:'おさらい',W/2,H*0.42,{size:30,style:'gold',life:2.0,vy:0}); pop(c.n,W/2,H*0.5,{size:24,style:'pink',life:2.0,vy:0});
   V('start',2); sfx.chime(); log('stage',i); save(); }
-// あそぶ時間:2回さかせたら(25秒いじょう)、または45秒で けいさんタイム
-function stageTick(dt){ if(!STG.on||state!=='play') return;
-  if(STG.t>=40&&fever>3) fever=3;   // あそび時間の おわりは フィーバーを みじかく
-  if(!Q.some(q=>q.k==='reach'||q.k==='fever')&&fever<=0&&((STG.blooms>=2&&STG.t>=25)||STG.t>=45)) startQuiz(); }
-function startQuiz(){ const c=curCourse(), list=[], seen=new Set();
-  for(let i=0;i<c.q;i++){ let p,n=0; do{ p=genProb(c,i); n++; }while(seen.has(p.txt)&&n<20&&(c.k!=='dan'||i>=9)); seen.add(p.txt); list.push(p); }
-  // まえに まちがえた問題を 1つ おさらい
-  if(G.weak.length&&G.stage!==0){ const w=G.weak[ri(0,G.weak.length-1)]; list.splice(Math.min(2,list.length),0,Object.assign({},w,{rev:1})); }
-  QZ={list,i:0,p:null,phase:'intro',t:0,res:[],tries:0,hint:false,bubs:[],okT:0,shown:T};
-  STG.on=false; state='quiz'; musDuckTo(0.6); V('quiz',3); sfx.up(); log('quiz',G.stage); }
-function setProb(){ const q=QZ, p=q.list[q.i], c=curCourse(), n=(p.vis&&p.vis.k==='col'&&String(p.ans).length>2)||c.g>=2?4:3;
-  q.p=p; q.tries=0; q.hint=false; q.phase='q'; q.shown=T;
-  const ch=p.choices||mkChoices(p.ans,n,p.extra||[]), sp=Math.min(88,(W-30)/ch.length);
-  q.bubs=ch.map((v,j)=>({val:v,x:W/2+(j-(ch.length-1)/2)*sp,y:372,r:ch.length>3?31:35,st:'idle',t:0,ph:Math.random()*6})); }
-function updateQuiz(dt){ const q=QZ; q.t+=dt; for(const b of q.bubs) b.t+=dt;
-  if(q.phase==='intro'&&q.t>1.4){ setProb(); }
-  else if(q.phase==='ok'){ q.okT+=dt; if(q.okT>(q.p.kuku?2.0:1.3)){ q.i++; if(q.i>=q.list.length) clearStage(); else setProb(); } }
-  else if(q.phase==='clear'){ q.okT+=dt; if(q.okT>4.2) endQuiz(); } }
-function quizTap(x,y){ const q=QZ;
-  if(q.phase==='ok'){ if(q.okT>0.6) q.okT=9; return; }
-  if(q.phase==='clear'){ if(q.okT>2) q.okT=9; return; }
-  if(q.phase!=='q') return;
-  for(const b of q.bubs){ if(b.st!=='idle') continue; if(Math.hypot(b.x-x,b.y-y)<b.r+12){ answer(b); return; } }
-  sparkle(x,y,4); }
+const probOn=()=>!!(STG.on&&QZ&&QZ.p&&(state==='play'||state==='bloom'));
+// 問題カードの大きさ(ふだんは 式だけの 小さいカード。ヒント・ひっさんの ときは 大きく)
+function qBoard(){ const q=QZ, p=q&&q.p; if(!p) return {by:84,bh:0}; const big=p.vis.k==='col'||((q.hint||q.phase==='ok')&&p.vis.k!=='none'); return {by:84,bh:p.vis.k==='col'?206:big?226:86}; }
+function fairyMinY(){ if(!probOn()) return 90; const b=qBoard(); return Math.min(GY-70,b.by+b.bh+84); }
+function newProb(){ const q=QZ, c=curCourse(); let p;
+  if(G.weak.length&&G.stage!==0&&q.n%5===4) p=Object.assign({},G.weak[ri(0,G.weak.length-1)],{rev:1});
+  else { let k=0; do{ p=genProb(c,q.n); k++; }while(q.seen.includes(p.txt)&&k<20&&(c.k!=='dan'||q.n>=9)); q.seen.push(p.txt); if(q.seen.length>8) q.seen.shift(); }
+  q.n++; q.p=p; q.tries=0; q.hint=false; q.phase='q'; q.shown=T;
+  const n=(p.vis&&p.vis.k==='col'&&String(p.ans).length>2)||c.g>=2?4:3, ch=p.choices||mkChoices(p.ans,n,p.extra||[]), sp=Math.min(88,(W-30)/ch.length), b=qBoard();
+  q.bubs=ch.map((v,j)=>({val:v,x:W/2+(j-(ch.length-1)/2)*sp,y:b.by+b.bh+46-30,r:ch.length>3?31:35,st:'idle',t:0,ph:Math.random()*6}));
+  if(!SIM){ sfx.kira(); sparkle(W/2,b.by+40,10); } log('prob',q.n); }
+function updateProblems(dt){ const q=QZ; if(!q||!STG.on||!(state==='play'||state==='bloom')) return;
+  if(q.phase==='wait'){ q.wt-=dt; if(q.wt<=0) newProb(); return; }
+  const b=qBoard(), ty=b.by+b.bh+46; for(const u of q.bubs){ u.t+=dt; u.y+=(ty-u.y)*Math.min(1,dt*8); }
+  if(q.phase==='ok'){ q.okT+=dt; if(q.okT>(q.p.kuku?1.9:1.1)){ if(STG.ok>=STG.goal){ if(state==='play') clearStage(); } else { q.phase='wait'; q.wt=0.9; q.p=null; q.bubs=[]; } } } }
+function updateQuiz(dt){ const q=QZ; if(!q) return; if(q.phase==='clear'){ q.okT+=dt; if(q.okT>4.2) endQuiz(); } }
+function quizTap(x,y){ const q=QZ; if(q&&q.phase==='clear'&&q.okT>2) q.okT=9; }
+// あそびの さいちゅうの タップ:こたえの しゃぼん玉 → 問題カード の じゅん。つかったら true
+function probTap(x,y){ if(!probOn()) return false; const q=QZ;
+  if(q.phase==='q') for(const u of q.bubs){ if(u.st!=='idle') continue; if(Math.hypot(u.x-x,u.y-y)<u.r+12){ answer(u); return true; } }
+  const b=qBoard(); if(y>b.by&&y<b.by+b.bh&&x>14&&x<W-14){ if(q.phase==='ok') q.okT=9; else sparkle(x,y,4); return true; }
+  return false; }
 function answer(b){ const q=QZ, p=q.p;
-  if(b.val===p.ans){ b.st='ok'; b.t=0; q.phase='ok'; q.okT=0; q.res.push(q.tries===0); sfx.pop(6); sfx.stamp(2); sparkle(b.x,b.y,30,null,240); flash(0.15,'#fff6fb');
+  if(b.val===p.ans){ b.st='ok'; b.t=0; q.phase='ok'; q.okT=0; q.res.push(q.tries===0); STG.ok++; sfx.pop(6); sfx.stamp(2); sparkle(b.x,b.y,30,null,240); flash(0.15,'#fff6fb');
     if(!(p.kuku&&V('k'+p.kuku[0]+p.kuku[1],3))) V(pick(['seikai','seikai2','suteki','jouzu']),2);
-    for(let i=0;i<3;i++) plantFlower(rnd(18,W-18),rnd(GY+14,H-30),{instant:1});
+    // ごほうび:たねが どっさり びんへ+お花
+    for(let i=0;i<8;i++) seeds.push({x:b.x,y:b.y,sx:b.x+rnd(-10,10),sy:b.y,t:-i*0.05,dur:rnd(0.45,0.65),rain:q.tries===0});
+    for(let i=0;i<2;i++) plantFlower(rnd(18,W-18),rnd(GY+14,H-30),{instant:1});
+    if(STG.ok===STG.goal-3&&!SIM) pop('あと すこし!',W/2,qBoard().by+qBoard().bh+90,{size:22,style:'gold'});
     if(q.tries>0) weakAdd(p); else if(p.rev) weakDel(p);
     log('ok',q.tries===0?1:0); }
   else { b.st='no'; b.t=0; q.tries++; q.hint=true; sfx.boing(); shake(1); if(q.tries===1) V('oshii2',2); log('ng'); } }
 function weakAdd(p){ if(p.rev||G.weak.some(w=>w.txt===p.txt)) return; G.weak.push({txt:p.txt,ans:p.ans,vis:p.vis,extra:p.extra,kuku:p.kuku,choices:p.choices}); if(G.weak.length>24) G.weak.shift(); }
 function weakDel(p){ G.weak=G.weak.filter(w=>w.txt!==p.txt); }
 function clearStage(){ const q=QZ, ok=q.res.filter(Boolean).length, acc=ok/Math.max(1,q.res.length), hm=acc>=0.9?3:acc>=0.7?2:1;
-  q.phase='clear'; q.okT=0; q.hm=hm; q.acc=acc;
+  state='quiz'; q.phase='clear'; q.okT=0; q.hm=hm; q.acc=acc; q.p=null; q.bubs=[]; musDuckTo(0.6);
   if(G.stage>=0){ const pr=G.sres[G.stage]||{h:0,n:0}; G.sres[G.stage]={h:Math.max(pr.h,hm),acc:Math.round(acc*100),n:pr.n+1};
     if(G.stage>=G.cur) G.cur=Math.min(COURSE.length,G.stage+1); if(G.stage===COURSE.length-1&&!G.master){ G.master=1; q.master=1; } }
   V(q.master?'master':'clear',4); sfx.jingle(1); S('cheer',0.6,1,0.2); flash(0.5); if(!SIM){ confetti(140); for(let i=0;i<4;i++) setTimeout2(0.2+i*0.3,()=>firework(rnd(40,W-40),rnd(80,GY-60))); }
   log('clear',G.stage); save(); }
-function endQuiz(){ const q=QZ; QZ=null; state='play'; musDuckTo(1); heroPose='happy'; heroT=1;
-  Q.push({k:'henshin'}); Q.push({k:'egg',r:q.hm>=3?1:0}); Q.push({k:'map'}); }
+// クリアの あとは へんしん → たまご → そのまま つぎの ステージへ(ちずは 左上の 🗺 から)
+function endQuiz(){ const q=QZ; QZ=null; STG.on=false; state='play'; musDuckTo(1); heroPose='happy'; heroT=1;
+  Q.push({k:'henshin'}); Q.push({k:'egg',r:q.hm>=3?1:0}); Q.push({k:'next'}); }
 const nextStageIdx=()=>G.cur<COURSE.length?G.cur:-1;
 function openMap(){ if(SIM){ startStage(nextStageIdx()); return; } renderMap(); openOv('map'); V('next',1); }
 
@@ -944,20 +948,21 @@ function drawAnsBubble(b,t){ let s=1,a=1,dx=0; if(b.st==='ok'){ s=1+Math.min(0.6
   cx.fillStyle=g; cx.beginPath(); cx.arc(0,0,r,0,7); cx.fill(); cx.strokeStyle=b.st==='no'?'#ccc':pal().main; cx.lineWidth=3; cx.stroke();
   const L=String(b.val); numT(L,0,1,L.length>4?17:L.length>3?22:L.length>2?26:32,b.st==='no'?'#aaa':INK); cx.restore(); }
 function banner(s,t2,sub){ const k=ease(Math.min(1,t2*3)); cx.save(); cx.globalAlpha=Math.min(1,t2*4); cx.fillStyle='rgba(255,255,255,.88)'; cx.fillRect(0,H*0.26,W,84); txt(s,W/2+(1-k)*W,H*0.26+42,34,'rainbow'); if(sub) txt(sub,W/2,H*0.26+100,18,'pink'); cx.restore(); }
-function drawQuiz(t){ const q=QZ; if(!q) return; const c=curCourse();
+function drawQuiz(t){ const q=QZ; if(!q||q.phase!=='clear') return; const c=curCourse();
   cx.fillStyle='rgba(255,245,252,.35)'; cx.fillRect(0,0,W,H);
-  if(q.phase==='intro'){ banner('けいさん タイム!',q.t,c.n); return; }
-  if(q.phase==='clear'){ txt(q.master?'九九 マスター!!':'ステージ クリア!',W/2,H*0.2,q.master?40:36,'rainbow'); txt(c.n,W/2,H*0.2+44,20,'pink');
-    for(let i=0;i<q.hm;i++){ const k=Math.max(0,Math.min(1,(q.okT-0.4-i*0.35)*5)); if(k>0) hanamaru(W/2+(i-(q.hm-1)/2)*92,H*0.42,38*(k<1?2-k:1),k,3,t); } return; }
-  const bx=14,by=84,bw=W-28,bh=248;
-  cx.save(); cx.shadowColor='rgba(200,80,150,.25)'; cx.shadowBlur=12; cx.fillStyle='#fffdf8'; rrect(bx,by,bw,bh,22); cx.fill(); cx.restore();
+  txt(q.master?'九九 マスター!!':'ステージ クリア!',W/2,H*0.2,q.master?40:36,'rainbow'); txt(c.n,W/2,H*0.2+44,20,'pink');
+  for(let i=0;i<q.hm;i++){ const k=Math.max(0,Math.min(1,(q.okT-0.4-i*0.35)*5)); if(k>0) hanamaru(W/2+(i-(q.hm-1)/2)*92,H*0.42,38*(k<1?2-k:1),k,3,t); } }
+function drawProblem(t){ if(!probOn()) return; const q=QZ, p=q.p, {by,bh}=qBoard(), bx=14, bw=W-28, solved=q.phase==='ok';
+  const ap=Math.min(1,(T-q.shown)*5); cx.save(); cx.globalAlpha=ap; cx.translate(0,(1-ap)*-30);
+  cx.save(); cx.shadowColor='rgba(200,80,150,.25)'; cx.shadowBlur=12; cx.fillStyle='rgba(255,253,248,.96)'; rrect(bx,by,bw,bh,22); cx.fill(); cx.restore();
   cx.strokeStyle=pal().light; cx.lineWidth=4; rrect(bx,by,bw,bh,22); cx.stroke();
-  for(let i=0;i<q.list.length;i++){ const x=W/2+(i-(q.list.length-1)/2)*15; cx.fillStyle=i<q.i?pal().main:i===q.i?'#ffd23f':'#eee'; cx.beginPath(); cx.arc(x,by+15,4.5,0,7); cx.fill(); }
-  const p=q.p; if(!p) return; const solved=q.phase==='ok';
-  if(p.rev) numT('おさらい',bx+44,by+15,12,'#c07a00');
-  if(p.vis.k==='col') drawCol(p,bx,by,bw,bh,solved,q.hint);
-  else { const len=p.txt.length, size=len>16?21:len>12?25:len>8?32:42; txtQ(p.txt,W/2,by+50,size,solved,p.ans); drawVis(p,bx,by+80,bw,bh-96,q.hint||solved,t); }
+  // クリアまでの すすみぐあい(数字ではなく まる)
+  const g=STG.goal; for(let i=0;i<g;i++){ const x=W/2+(i-(g-1)/2)*14; cx.fillStyle=i<STG.ok?pal().main:'#eee'; cx.beginPath(); cx.arc(x,by+13,4.5,0,7); cx.fill(); }
+  if(p.rev) numT('おさらい',bx+40,by+13,12,'#c07a00');
+  if(p.vis.k==='col') drawCol(p,bx,by-6,bw,bh,solved,q.hint);
+  else { const len=p.txt.length, size=len>16?21:len>12?25:len>8?32:40; txtQ(p.txt,W/2,by+50,size,solved,p.ans); if(bh>100) drawVis(p,bx,by+80,bw,bh-96,true,t); }
   if(solved&&p.kuku) txt(KUKU[p.kuku[0]][p.kuku[1]-1],W/2,by+bh-16,20,'gold');
+  cx.restore();
   for(const b of q.bubs) drawAnsBubble(b,t);
   if(q.phase==='q'&&T-q.shown>6&&!SIM){ const b=q.bubs.find(b2=>b2.st==='idle'); if(b) hand(b.x+22,b.y+34+Math.sin(t*6)*5); } }
 
@@ -1040,7 +1045,7 @@ function update(dt){ T+=dt;
       if(f.pop===0){ f.pop=0.0001; f.sq=1; } f.pop+=dt; if(f.pop>=0.09&&!f.popped){ f.popped=1; doPop(f); } if(f.pop>=0.12){ fairies.splice(i,1); } continue; }
     if(f.gold&&T-f.born>7){ fairies.splice(i,1); continue; }
     f.ph+=dt*2; f.x+=(f.vx+Math.sin(f.ph*0.7)*10)*dt; f.y+=(f.vy+Math.cos(f.ph)*8)*dt;
-    if(f.x<20||f.x>W-20) f.vx*=-1; if(f.y<90||f.y>GY+16) f.vy*=-1; f.x=clamp(f.x,20,W-20); f.y=clamp(f.y,90,GY+16); }
+    const fmy=fairyMinY(); if(f.x<20||f.x>W-20) f.vx*=-1; if(f.y>GY+16) f.vy=-Math.abs(f.vy); if(f.y<fmy){ f.vy=Math.abs(f.vy)+2; f.y+=(fmy-f.y)*Math.min(1,dt*3); } f.x=clamp(f.x,20,W-20); f.y=Math.min(f.y,GY+16); }
   // たね → びん
   for(let i=seeds.length-1;i>=0;i--){ const s=seeds[i]; s.t+=dt; if(s.t<0) continue; const k=s.t/s.dur;
     if(k>=1){ seeds.splice(i,1); addSeed(s.rain); continue; }
@@ -1050,8 +1055,9 @@ function update(dt){ T+=dt;
   if(fever>0&&state!=='henshin'&&state!=='egg'){ fever=Math.max(0,fever-dt); if(fever===0) feverEnding=true; }
   if(feverEnding&&state==='play'){ feverEnding=false; feverEnd=T; musSet('normal'); if(jar.n>0) startBloom(true); }
   updateEvents(dt);
-  if(STG.on&&state!=='henshin'&&state!=='quiz') STG.t+=dt;   // あそび時間は 演出中も かぞえる
-  if(state==='play'){ if(!runQueue()) stageTick(dt); }
+  if(STG.on&&state!=='henshin'&&state!=='quiz') STG.t+=dt;
+  if(state==='play') runQueue();
+  updateProblems(dt);
   // おともだち
   for(const f of friendsOut){ f.t+=dt; f.x+=f.vx*dt; if(f.x<16||f.x>W-16) f.vx*=-1; f.hop=Math.max(0,f.hop-dt); f.pk-=dt;
     if(f.pk<0&&state==='play'){ f.pk=rnd(4,8); plantFlower(clamp(f.x+rnd(-30,30),16,W-16),clamp(f.y+rnd(-20,20),GY+12,H-30),{instant:1}); hearts(f.x,f.y-24,2); } }
@@ -1088,6 +1094,7 @@ function tap(x,y,pid){
   if(state==='egg'){ eggTap(); sparkle(x,y,6); return; }
   if(state==='henshin'){ sparkle(x,y,8); sfx.note(); if(HS.t>2&&HS.sw){ HS.t=Math.max(HS.t,HS_T()-0.6); } return; }
   if(state==='reach'){ sparkle(x,y,6); sfx.note(); return; }
+  if(probTap(x,y)) return;
   if(state==='bloom'){ if(B&&B.bursted) B.fast=2.5; }
   // びん
   if(state==='play'&&x>JX-JW/2-10&&x<JX+JW/2+10&&y>JY-14&&y<JY+JH+10){ startBloom(); return; }
@@ -1304,12 +1311,12 @@ function drawBigNum(e,x,y,size,a=1){ const parts=jnum(e); cx.save(); cx.globalAl
   cx.restore(); }
 function drawHUD(t){ if(state==='quiz') return;
   // けいさんタイムまで の ゲージ(数字は出さない)。上に ステージの なまえ
-  const c=curCourse(), k=STG.on?clamp(Math.max(STG.blooms/2,STG.t/45),0,1):0; gaugeShown+=(k-gaugeShown)*0.1; const gx=W/2, gy=40, near=gaugeShown>0.85;
+  const c=curCourse(), k=STG.on?clamp(STG.ok/STG.goal,0,1):0; gaugeShown+=(k-gaugeShown)*0.1; const gx=W/2, gy=40, near=gaugeShown>0.85;
   cx.save(); cx.translate(gx+(near?Math.sin(t*30)*2:0),gy); cx.fillStyle='rgba(255,255,255,.75)'; rrect(-92,-20,184,40,20); cx.fill();
   cx.fillStyle='rgba(255,180,215,.35)'; rrect(-70,-8,140,16,8); cx.fill();
   const bar=cx.createLinearGradient(-70,0,70,0); bar.addColorStop(0,'#ffd1e8'); bar.addColorStop(1,near?rainbowCol(t*0.5):pal().main); cx.fillStyle=bar; rrect(-70,-8,Math.max(1,140*gaugeShown),16,8); cx.fill();
-  cx.translate(84,0); if(near) cx.rotate(Math.sin(t*12)*0.2); txt('✏️',0,0,22,'plain'); cx.restore();
-  txt((G.stage>=0?`ステージ${G.stage+1}  `:'')+c.n,W/2,74,15,'pink',0.95);
+  cx.translate(84,0); if(near) cx.rotate(Math.sin(t*12)*0.2); txt('💮',0,0,22,'plain'); cx.restore();
+  if(!probOn()) txt((G.stage>=0?`ステージ${G.stage+1}  `:'')+c.n,W/2,74,15,'pink',0.95);
   if(fever>0){ txt('フィーバー!',W/2,104,26,'rainbow'); cx.fillStyle='rgba(255,255,255,.7)'; cx.fillRect(W/2-80,118,160,8); cx.fillStyle=rainbowCol(t); cx.fillRect(W/2-80,118,160*fever/15,8); } }
 function drawBigNumSmall(e,x,y){ const s=jnum(e).map(p=>p[0]+p[1]).join(''); txt('🌸 '+s+' こ',x,y,15,'gold',0.95); }
 const PRAISE=['わあ!','すてき!','すごーい!','てんさい!','でんせつ!!'];
@@ -1382,9 +1389,10 @@ function render(){ const t=T; cx.setTransform(DPR*SC,0,0,DPR*SC,0,0);
   if(state==='egg') drawEgg(t);
   if(state==='henshin') drawHenshin(t);
   if(state==='quiz') drawQuiz(t);
+  drawProblem(t);
   for(const p of FX.pops){ const k=p.t/p.life, a=k<0.8?1:1-(k-0.8)/0.2, s=1+Math.max(0,0.35-p.t*1.6); txt(p.text,p.x,p.y,p.size*s,p.style,a); }
   // ヒント:ゆびが ようせいを さす(さいしょ)
-  if(state==='play'&&(G.blooms===0&&jar.n<8||idleHint>1.5)){ const f=fairies.find(q=>q.pop<0&&!q.popK); if(f&&!(jar.n>=8)) hand(f.x+18,f.y+30+Math.sin(t*6)*6); }
+  if(state==='play'&&!probOn()&&(G.blooms===0&&jar.n<8||idleHint>1.5)){ const f=fairies.find(q=>q.pop<0&&!q.popK); if(f&&!(jar.n>=8)) hand(f.x+18,f.y+30+Math.sin(t*6)*6); }
   drawHUD(t);
   if(state==='sleep') drawSleep(t);
   if(FX.flash>0){ cx.setTransform(1,0,0,1,0,0); cx.globalAlpha=FX.flash; cx.fillStyle=FX.flashC; cx.fillRect(0,0,cv.width,cv.height); cx.globalAlpha=1; }
@@ -1463,22 +1471,22 @@ setInterval(save,10000);
 // =====================================================================
 window.__fs={
   get G(){ return G; }, get state(){ return state; }, get jar(){ return jar; }, get T(){ return T; }, LOG, dbg(){ return {Q:Q.map(q=>q.k),fever,need:need(G.st),HS:!!HS}; },
-  reset(){ G=JSON.parse(JSON.stringify(DEF)); G.first=0; flowers.length=0; fairies.length=0; seeds.length=0; friendsOut.length=0; Q.length=0; state='play'; B=R=E=HS=null; fever=0; feverEnding=false; QZ=null; STG={on:false,t:0,blooms:0}; butterflies.length=0; bubbles.length=0; evObj.length=0; FX.pops.length=0; FX.parts.length=0; T=0; lastReach=-99; feverEnd=-99; TIM.length=0; LOG.length=0; for(let i=0;i<4;i++) spawnCluster(); },
+  reset(){ G=JSON.parse(JSON.stringify(DEF)); G.first=0; flowers.length=0; fairies.length=0; seeds.length=0; friendsOut.length=0; Q.length=0; state='play'; B=R=E=HS=null; fever=0; feverEnding=false; QZ=null; STG={on:false,t:0,blooms:0,ok:0,goal:10}; butterflies.length=0; bubbles.length=0; evObj.length=0; FX.pops.length=0; FX.parts.length=0; T=0; lastReach=-99; feverEnd=-99; TIM.length=0; LOG.length=0; for(let i=0;i<4;i++) spawnCluster(); },
   step(sec,dt=1/30){ for(let t=0;t<sec;t+=dt) update(dt); render(); },
   freeze(on){ window.__frozen=on; },
   setJar(n){ jar.n=n; jar.shown=n; }, setStage(s){ G.st=s; layoutStage(); }, bloom(){ startBloom(); }, egg(r=0){ startEgg(r); }, reach(jl=3){ startReach(jl); }, fever(){ startFever(); }, henshin(){ startHenshin(); }, event(n){ startEvent(n); },
   tap(x,y){ lastInput=T; tap(x,y,1); }, fairies, flowers, genCheck, COURSE,
-  stage(i){ startStage(i); }, quiz(i,hint){ G.stage=i; startQuiz(); QZ.t=2; setProb(); if(hint) QZ.hint=true; }, nextQ(){ QZ.i++; setProb(); }, get QZ(){ return QZ; },
+  stage(i){ startStage(i); }, quiz(i,hint){ startStage(i); FX.pops.length=0; newProb(); if(hint) QZ.hint=true; }, nextQ(){ newProb(); }, clearNow(){ STG.ok=STG.goal; QZ.res=QZ.res.concat([1,1,1,1,1,1,1,1,1,1]); clearStage(); }, get QZ(){ return QZ; },
   // ボット:こどもが あそぶ ように タップする(1秒に rate 回)。びんは ねらいの数に なったら さかせる
   sim(sec,rate=2.5,seed){ SIM=true; const dt=1/30; let nextTap=0, target=pick([8,12,15,25,35,50,60]); LOG.length=0; const t0=T;
     for(let k=0;k<sec/dt;k++){ update(dt);
       if(T-t0>=nextTap){ nextTap=T-t0+1/rate*rnd(0.6,1.4); lastInput=T;
-        if(state==='play'){ if(jar.n>=target){ tap(JX,JY+JH/2,1); target=pick([8,12,15,25,35,50,60]); }
+        if(probOn()&&QZ.phase==='q'&&Math.random()<0.55){ const ok2=Math.random()<0.75, b=QZ.bubs.find(b2=>b2.st==='idle'&&(b2.val===QZ.p.ans)===ok2)||QZ.bubs.find(b2=>b2.st==='idle'); if(b) tap(b.x,b.y,1); }
+        else if(state==='play'){ if(jar.n>=target){ tap(JX,JY+JH/2,1); target=pick([8,12,15,25,35,50,60]); }
           else if(evObj.length&&Math.random()<0.5){ const o=evObj[0]; tap(o.x,o.y,1); }
           else if(butterflies.length&&Math.random()<0.3){ const b=butterflies[0]; tap(b.x,b.y,1); }
           else if(bubbles.length&&Math.random()<0.3){ const b=bubbles[0]; tap(b.x,b.y,1); }
           else { const f=fairies.filter(q=>q.pop<0&&!q.popK); if(f.length){ const q=pick(f); tap(q.x+rnd(-8,8),q.y+rnd(-8,8),1); } else tap(rnd(0,W),rnd(100,GY),1); } }
-        else if(state==='quiz'&&QZ&&QZ.phase==='q'){ const ok2=Math.random()<0.75, b=QZ.bubs.find(b2=>b2.st==='idle'&&(b2.val===QZ.p.ans)===ok2)||QZ.bubs.find(b2=>b2.st==='idle'); if(b) tap(b.x,b.y,1); }
         else tap(W/2,H/2,1); } }
     SIM=false; return LOG.map(x=>[+(x[0]-t0).toFixed(2),x[1],x[2]]); },
 };
