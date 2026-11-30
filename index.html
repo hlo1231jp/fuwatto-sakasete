@@ -647,7 +647,7 @@ function updateBloom(dt){ const b=B; b.t+=dt*b.fast; const t=b.t;
   if(t>=end){ state='play'; heroPose='happy'; heroT=0.8; afterBloom(b); B=null; } }
 function afterBloom(b){
   // たまごの ちゅうせん(ハズレなし)。2026-11-30 パチスロ風の リーチ・おおあたり・フィーバーは 本人の指定で やめた
-  const egg=b.L>=5||Math.random()<0.12+b.n*0.003||G.blooms-(G.lastEggBloom||0)>=5; if(egg) Q.push({k:'egg'});
+  const egg=(b.L>=5&&Math.random()<0.15)||Math.random()<0.06||G.blooms-(G.lastEggBloom||0)>=7; if(egg) Q.push({k:'egg'});   // 計算を じゃましない ように ひかえめ
   if(!SIM) save(); }
 function runQueue(){ if(state!=='play'||!Q.length) return false; const q=Q.shift(); if(q.k==='map'){ openMap(); return true; } if(q.k==='next'){ startStage(nextStageIdx()); V('next',1); return true; } if(q.k==='join'){ startJoin(q.m); return true; }
   if(q.k==='reach') startReach(q.jl); else if(q.k==='egg') startEgg(q.r); else if(q.k==='henshin') startHenshin(); else if(q.k==='fever') startFever(); return true; }
@@ -1030,7 +1030,7 @@ function drawProblem(t){ if(!probOn()) return; const q=QZ, p=q.p, {by,bh}=qBoard
   if(solved&&p.kuku) txt(KUKU[p.kuku[0]][p.kuku[1]-1],W/2,by+bh-16,20,'gold');
   cx.restore();
   for(const b of q.bubs) drawAnsBubble(b,t);
-  if(q.phase==='q'&&T-q.shown>6&&!SIM){ const b=q.bubs.find(b2=>b2.st==='idle'); if(b) hand(b.x+22,b.y+34+Math.sin(t*6)*5); } }
+  if(q.phase==='q'&&T-q.shown>4&&!SIM){ const b=q.bubs.find(b2=>b2.st==='idle'); if(b) hand(b.x+22,b.y+34+Math.sin(t*6)*5); } }
 
 // ---- じぶんで テスト(tools/sim.py が呼ぶ):問題を たくさん作って こたえと 条件を しらべる ----
 function genCheck(){ const err=[];
@@ -1124,6 +1124,7 @@ function update(dt){ T+=dt;
   updateEvents(dt);
   if(STG.on&&state!=='henshin'&&state!=='quiz') STG.t+=dt;
   if(state==='play') runQueue();
+  if(state==='play'&&STG.on&&jar.n>=(STG.bloomAt||(STG.bloomAt=pick([24,36,48,60])))&&!fairies.some(f=>f.suck)){ STG.bloomAt=pick([24,36,48,60]); startBloom(); }
   updateProblems(dt);
   // おともだち
   for(const f of friendsOut){ f.t+=dt; f.x+=f.vx*dt; if(f.x<16||f.x>W-16) f.vx*=-1; f.hop=Math.max(0,f.hop-dt); f.pk-=dt;
@@ -1164,6 +1165,8 @@ function tap(x,y,pid){
   if(state==='reach'){ sparkle(x,y,6); sfx.note(); return; }
   if(probTap(x,y)) return;
   if(state==='bloom'){ if(B&&B.bursted) B.fast=2.5; }
+  // 2026-11-30 やることは けいさん だけ(ようせいタッチばかりで 計算しなかったため)。ステージ中は ほかの所を さわっても 小さく光るだけ
+  if(STG.on){ sparkle(x,y,4); return; }
   // びん
   if(state==='play'&&x>JX-JW/2-10&&x<JX+JW/2+10&&y>JY-14&&y<JY+JH+10){ startBloom(); return; }
   if(tapEvents(x,y)) return;
@@ -1595,7 +1598,7 @@ window.__fs={
   sim(sec,rate=2.5,seed){ SIM=true; const dt=1/30; let nextTap=0, target=pick([8,12,15,25,35,50,60]); LOG.length=0; const t0=T;
     for(let k=0;k<sec/dt;k++){ update(dt);
       if(T-t0>=nextTap){ nextTap=T-t0+1/rate*rnd(0.6,1.4); lastInput=T;
-        if(probOn()&&QZ.phase==='q'&&Math.random()<0.55){ const ok2=Math.random()<0.75, b=QZ.bubs.find(b2=>b2.st==='idle'&&(b2.val===QZ.p.ans)===ok2)||QZ.bubs.find(b2=>b2.st==='idle'); if(b) tap(b.x,b.y,1); }
+        if(probOn()&&QZ.phase==='q'){ const ok2=Math.random()<0.75, b=QZ.bubs.find(b2=>b2.st==='idle'&&(b2.val===QZ.p.ans)===ok2)||QZ.bubs.find(b2=>b2.st==='idle'); if(b) tap(b.x,b.y,1); }
         else if(state==='play'){ if(jar.n>=target){ tap(JX,JY+JH/2,1); target=pick([8,12,15,25,35,50,60]); }
           else if(evObj.length&&Math.random()<0.5){ const o=evObj[0]; tap(o.x,o.y,1); }
           else if(butterflies.length&&Math.random()<0.3){ const b=butterflies[0]; tap(b.x,b.y,1); }
