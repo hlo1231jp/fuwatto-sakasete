@@ -1,0 +1,1 @@
+(function(){ for(var i=1;i<=5;i++){ var s=document.createElement('script'); s.src='assets/art_'+i+'.js'; s.onload=function(){ if(window.__artLoad) window.__artLoad(); }; document.head.appendChild(s); } })();
