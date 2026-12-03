@@ -1520,18 +1520,20 @@ function fdNow(c){ const own=fdAll(c).filter(o=>o.h).map(o=>o.k), k=(G.fd||{})[c
 const fdCur=()=>fdChars().find(c=>c.id===FD.ch)||fdChars()[0];
 const fdFace=k=>`background-image:url(${(window.FS_ART||{})[k]||''})`;
 function fdRender(){ const c=fdCur(); FD.ch=c.id; const R=$('fdChars'); R.innerHTML='';
-  fdChars().forEach(ch=>{ const b=document.createElement('button'); b.className='fdch'+(ch.id===c.id?' on':''); b.style.cssText=fdFace(fdNow(ch)); b.setAttribute('aria-label','きせかえ'); b.onclick=()=>{ fdCommit(); FD.ch=ch.id; FD.pop=0; sfx.ui(); fdRender(); }; R.appendChild(b); });
-  const F=$('fdFx'); F.innerHTML=''; FD_FX.forEach(([k,ic])=>{ const b=document.createElement('button'); b.className='fdfx'+(FD.fxSel===k?' on':''); b.textContent=ic; b.onclick=()=>{ fdCommit(); FD.fxSel=k; fdRender(); fdWear(fdNow(fdCur())); }; F.appendChild(b); });   // 演出を えらぶと その場で 見せる
+  fdChars().forEach(ch=>{ const b=document.createElement('button'); b.className='fdch'+(ch.id===c.id?' on':''); b.style.cssText=fdFace(fdNow(ch)); b.dataset.id=ch.id; b.setAttribute('aria-label','きせかえ'); b.onclick=()=>{ fdCommit(); FD.ch=ch.id; FD.pop=0; sfx.ui(); fdRender(); }; R.appendChild(b); });
+  const F=$('fdFx'); F.innerHTML=''; FD_FX.forEach(([k,ic])=>{ const b=document.createElement('button'); b.className='fdfx'+(FD.fxSel===k?' on':''); b.textContent=ic; b.dataset.k=k; b.onclick=()=>{ FD.fxSel=k; document.querySelectorAll('.fdfx').forEach(x=>x.classList.toggle('on',x.dataset.k===k)); fdWear(FD.fx?FD.fx.nk:fdNow(fdCur())); }; F.appendChild(b); });   // 演出を えらぶと その場で 見せる
   const Gd=$('fdGrid'); Gd.innerHTML=''; const now=fdNow(c);
-  fdAll(c).forEach(o=>{ const b=document.createElement('button'); b.className='fdo'+(o.h?'':' no')+(o.k===now?' on':'');
+  fdAll(c).forEach(o=>{ const b=document.createElement('button'); b.className='fdo'+(o.h?'':' no')+(o.k===now?' on':''); b.dataset.k=o.k;
     if(o.h){ const u=(window.FS_ART||{})[o.k]; if(u){ const im=document.createElement('img'); im.src=u; im.alt=''; b.appendChild(im); } b.onclick=()=>fdWear(o.k); }
     else { b.textContent='?'; b.onclick=()=>{ sfx.boing&&sfx.boing(); b.animate([{transform:'rotate(0)'},{transform:'rotate(-8deg)'},{transform:'rotate(8deg)'},{transform:'rotate(0)'}],{duration:300}); }; }
     Gd.appendChild(b); }); }
 // 演出の とちゅうで さわったら、いまの 演出は すぐ おわらせて(服は かえて)つぎへ(待たせない)
+// 印(ピンクの わく・キャラの 顔)は さわった 瞬間に うごかす。一覧は 作りなおさない(絵 54まいの 作りなおしは おもい)
+function fdMark(k){ document.querySelectorAll('.fdo').forEach(b=>b.classList.toggle('on',b.dataset.k===k)); const c=document.querySelector(`.fdch[data-id="${FD.ch}"]`); if(c) c.style.backgroundImage=`url(${(window.FS_ART||{})[k]||''})`; }
 function fdCommit(){ const f=FD.fx; if(!f) return; if(!f.done){ G.fd=G.fd||{}; G.fd[f.ch]=f.nk; save(); } FD.fx=null; }
 function fdWear(k){ fdCommit(); const c=fdCur(), old=fdNow(c);   // いま 着ている 服でも 演出は 出す(さわったら かならず 何か おきる)
   let e=FD.fxSel; if(e==='auto'){ const l=Object.keys(FD_T).filter(x=>x!==FD.lastFx); e=pick(l); } FD.lastFx=e;
-  const nowT=performance.now(), quick=nowT-(FD.lastSt||0)<700; FD.lastSt=nowT; FD.fx={e,t:0,st:nowT,quick,ch:c.id,old,nk:k,dur:FD_T[e][0],sw:FD_T[e][1],done:0}; G.fd=G.fd||{}; sfx.swish(); if(e==='bubble') sfx.pon(4,1); }
+  const nowT=performance.now(), quick=nowT-(FD.lastSt||0)<700; FD.lastSt=nowT; FD.fx={e,t:0,st:nowT,quick,ch:c.id,old,nk:k,dur:FD_T[e][0],sw:FD_T[e][1],done:0}; G.fd=G.fd||{}; fdMark(k); sfx.swish(); if(e==='bubble') sfx.pon(4,1); }
 function fdOpen(){ FD.ps.length=0; FD.fx=null; FD.pop=0; fdRender(); openOv('fd'); fdSize(); if(!FD.run){ FD.run=true; FD.last=performance.now(); requestAnimationFrame(fdLoop); } }
 function fdSize(){ const c=$('fdc'), r=c.getBoundingClientRect(), d=Math.min(2,window.devicePixelRatio||1); c.width=Math.max(10,r.width*d|0); c.height=Math.max(10,r.height*d|0); FD.d=d; }
 // つぶ(きらきら・ハート・ほし・はなびら・しずく)
@@ -1559,7 +1561,7 @@ function fdLoop(now){ if(!$('fd').classList.contains('on')){ FD.run=false; FD.fx
   const f=FD.fx;
   if(!f){ fdChara(g,fdNow(c),x,y+Math.sin(T2*2)*3,hh*pz); }
   else { f.t=Math.max(0,(now-f.st)/1000); const t=f.t, sw=f.sw, k0=f.old, k1=f.nk, aft=t>=sw;
-    if(aft&&!f.done){ f.done=1; G.fd[f.ch]=k1; save(); sfx.kira(); if(!f.quick) sfx.jingle(pick([1,2,3,9])); fdRender(); FD.pop=0;
+    if(aft&&!f.done){ f.done=1; G.fd[f.ch]=k1; save(); sfx.kira(); if(!f.quick) sfx.jingle(pick([1,2,3,9])); FD.pop=0;
       for(let i=0;i<40;i++){ const a2=rnd(0,7), v=rnd(80,260); fdP({x,y:y-hh*0.5,vx:Math.cos(a2)*v,vy:Math.sin(a2)*v,g:120,life:rnd(0.8,1.4),r:rnd(4,9),kind:f.e==='heart'?'heart':f.e==='star'?'star':f.e==='petal'?'petal':'spark',col:pick(FD_RB)}); } }
     if(t>=sw+0.2&&!f.v){ f.v=1; V(pick(['kawaii','suteki','wa']),3); }
     const e=f.e, sp=t<sw;
