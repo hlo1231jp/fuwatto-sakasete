@@ -91,7 +91,7 @@ let W=360,H=UH,SC=1,DPR=1;
 function resize(){ DPR=Math.min(2,window.devicePixelRatio||1); SC=innerHeight/UH; W=Math.max(300,innerWidth/SC); H=UH;
   cv.width=Math.round(innerWidth*DPR); cv.height=Math.round(innerHeight*DPR); layout(); }
 let GY=400, JX=180, JY=560, JW=104, JH=124, HX=180, HY=460;
-function layout(){ GY=Math.round(H*0.58); JX=W/2; JW=104; JH=124; JY=H-18-JH; HX=W/2; HY=GY+58; }
+function layout(){ GY=Math.round(H*0.58); JX=W/2; JW=104; JH=124; JY=H-18-JH; HX=W/2; HY=H-190; }   // 2026-12-02 キャラを 大きく:足もとを びんの すぐ上へ
 const rnd=(a,b)=>a+Math.random()*(b-a), ri=(a,b)=>Math.floor(rnd(a,b+1)), pick=a=>a[(Math.random()*a.length)|0];
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, ease=t=>1-Math.pow(1-clamp(t,0,1),3);
 const FONT="'Zen Maru Gothic','Hiragino Maru Gothic ProN','Rounded Mplus 1c','Meiryo',sans-serif";
@@ -100,10 +100,14 @@ const FONT="'Zen Maru Gothic','Hiragino Maru Gothic ProN','Rounded Mplus 1c','Me
 //  データ(保存するもの)
 // =====================================================================
 const SAVE_KEY='fs_save1';
-const DEF={st:0,prog:0,tot:-1,blooms:0,fl:{},fr:{},it:{},col:0,vol:{m:0.25,b:0.7,s:0.85,v:0.9},eggs:0,sinceNiji:0,sinceJack:0,limit:0,first:1,placed:[],stage:0,cur:0,sres:{},weak:[],master:0,team:[],wear:0};
+const DEF={st:0,prog:0,tot:-1,blooms:0,fl:{},fr:{},it:{},col:0,vol:{m:0.25,b:0.7,s:0.85,v:0.9},eggs:0,sinceNiji:0,sinceJack:0,limit:0,first:1,placed:[],stage:0,cur:0,sres:{},weak:[],master:0,team:[],wear:0,tw:{},wmax:0,wb:0,wpm:0};
 let G=JSON.parse(JSON.stringify(DEF));
+// ?reset つきで ひらくと さいしょから(アドレスから ?reset は けす)
+if(/[?&]reset/.test(location.search)){ try{ localStorage.removeItem(SAVE_KEY); history.replaceState(null,'',location.href.replace(/([?&])reset(=[^&]*)?&?/,'$1').replace(/[?&]$/,'')); }catch(_){} }
 try{ const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if(s) G=Object.assign(G,s); }catch(_){}
-function save(){ if(SIM) return; try{ localStorage.setItem(SAVE_KEY,JSON.stringify(G)); }catch(_){} }
+let RESETTING=false;
+function resetAll(){ RESETTING=true; try{ localStorage.removeItem(SAVE_KEY); }catch(_){} location.reload(); }
+function save(){ if(SIM||RESETTING) return; try{ localStorage.setItem(SAVE_KEY,JSON.stringify(G)); }catch(_){} }
 
 const PAL=[ {main:'#ff6fae',light:'#ffd1e6',hair:'#ff9ccc',deep:'#e0458e',name:'ピンク'},
             {main:'#9b6bff',light:'#e6dbff',hair:'#b896ff',deep:'#7446e0',name:'むらさき'},
@@ -387,7 +391,7 @@ function plantFlower(x,y,opt={}){ const t=flowerType(opt.L||1,opt);
   const f={x,y,t,s:opt.s||rnd(0.8,1.25)*(opt.L>=4?1.15:1),born:T+(opt.delay||0),grow:opt.instant?0.25:0.5,ph:Math.random()*6.283,tmp:opt.tmp||0};
   flowers.push(f); if(flowers.length>190){ const i=flowers.findIndex(q=>!q.tmp); flowers.splice(i<0?0:i,1); }
   newFlower(t,x,y,opt.delay||0); return f; }
-function newFlower(t,x,y,delay){ if(!G.fl[t]){ G.fl[t]=1; log('newfl',t); setTimeout2(delay+0.1,()=>{ if(T-lastNewPop>1.2){ lastNewPop=T; pop('あたらしい おはな!',clamp(x,90,W-90),H-30,{size:22,style:'gold',life:1.4}); } bookGlow(); checkPage('fl',t); }); } }
+function newFlower(t,x,y,delay){ if(!G.fl[t]){ G.fl[t]=1; log('newfl',t); } }   // 12/2 お花あつめは やめた(本人)。記録だけ のこす
 let lastNewPop=-9;
 // ゲーム時間のタイマー(sim でも動く)
 const TIM=[]; function setTimeout2(d,fn){ TIM.push([T+d,fn]); }
@@ -439,10 +443,9 @@ function updateBloom(dt){ const b=B; b.t+=dt*b.fast; const t=b.t;
   const end=c0+cd+(b.L>=5?1.6:b.L>=3?1.1:0.8);
   if(t>=end){ state='play'; heroPose='happy'; heroT=0.8; afterBloom(b); B=null; } }
 function afterBloom(b){
-  // たまごの ちゅうせん(ハズレなし)。2026-11-30 パチスロ風の リーチ・おおあたり・フィーバーは 本人の指定で やめた
-  const egg=(b.L>=5&&Math.random()<0.15)||Math.random()<0.06||G.blooms-(G.lastEggBloom||0)>=7; if(egg) Q.push({k:'egg'});   // 計算を じゃましない ように ひかえめ
+  // 2026-11-30 パチスロ風の リーチ・おおあたり・フィーバーは やめた。12/2 びっくりたまご(ガチャっぽい)も 本人の指定で やめた
   if(!SIM) save(); }
-function runQueue(){ if(state!=='play'||!Q.length) return false; const q=Q.shift(); if(q.k==='map'){ openMap(); return true; } if(q.k==='next'){ startStage(nextStageIdx()); V('next',1); return true; } if(q.k==='join'){ startJoin(q.m); return true; } if(q.k==='dress'){ startDress(); return true; }
+function runQueue(){ if(state!=='play'||!Q.length) return false; const q=Q.shift(); if(q.k==='map'){ openMap(); return true; } if(q.k==='next'){ startStage(nextStageIdx()); V('next',1); return true; } if(q.k==='join'){ startJoin(q.m); return true; } if(q.k==='dress'){ if(q.color) startColor(); else startDress(); return true; } if(q.k==='finale'){ startFinale(); return true; }
   if(q.k==='reach') startReach(q.jl); else if(q.k==='egg') startEgg(q.r); else if(q.k==='henshin') startHenshin(); else if(q.k==='fever') startFever(); return true; }
 
 // =====================================================================
@@ -465,7 +468,7 @@ function updateReach(dt){ const r=R; r.t+=dt; const t=r.t;
       pop('おおあたり!!',W/2,H*0.2,{size:52,style:'rainbow',life:2.2,vy:0}); if(!SIM){ confetti(150); for(let i=0;i<5;i++) setTimeout2(0.15+i*0.22,()=>firework(rnd(40,W-40),rnd(80,GY-60))); } }
     else { V('oshii',3); sfx.boing(); pop('おしい!',W/2,H*0.22,{size:40,style:'pink',life:1.4,vy:0}); } }
   if(t>=t3+(r.jack?2.2:1.2)){ state='play'; musSet(fever>0?'fever':'normal'); heroPose='happy'; heroT=1;
-    if(r.jack) Q.unshift({k:'fever'}); else Q.unshift({k:'egg',r:Math.random()<0.4?1:0}); R=null; } }
+    if(r.jack) Q.unshift({k:'fever'}); R=null; } }
 
 // =====================================================================
 //  フィーバー(15秒。ようせいが滝のように・ぜんぶ にじいろ)
@@ -650,7 +653,7 @@ const curCourse=()=>G.stage>=0?COURSE[G.stage]:REVIEW;
 // ステージ:あそびながら 問題が つぎつぎ 出る(いつも 1問)。正解が goal こ たまったら クリア
 function startStage(i){ G.stage=i; const c=curCourse(); STG={on:true,t:0,blooms:0,ok:0,fast:0,goal:c.k==='dan'?12:Math.max(10,c.q)};
   QZ={n:0,p:null,phase:'wait',wt:2.2,res:[],tries:0,hint:false,bubs:[],okT:0,shown:T,seen:[]}; state='play'; Q.length=0;
-  pop(i>=0?`ステージ ${i+1}`:'おさらい',W/2,H*0.42,{size:30,style:'gold',life:2.0,vy:0}); pop(c.n,W/2,H*0.5,{size:24,style:'pink',life:2.0,vy:0});
+  pop(i>=0?`ステージ ${i+1}`:'おさらい',W/2,H*0.17,{size:30,style:'gold',life:2.0,vy:0}); pop(c.n,W/2,H*0.17+40,{size:24,style:'pink',life:2.0,vy:0});   // キャラの 顔に かからない 高さ
   V('nazostart',2)||V('start',2); sfx.chime(); log('stage',i); save(); }
 const probOn=()=>!!(STG.on&&QZ&&QZ.p&&(state==='play'||state==='bloom'));
 // 問題カードの大きさ(ふだんは 式だけの 小さいカード。ヒント・ひっさんの ときは 大きく)
@@ -663,11 +666,16 @@ function newProb(){ const q=QZ, c=curCourse(); let p;
   else { let k=0; do{ p=genProb(c,q.n); k++; }while(q.seen.includes(p.txt)&&k<20&&(c.k!=='dan'||q.n>=9)); q.seen.push(p.txt); if(q.seen.length>8) q.seen.shift(); }
   q.n++; q.p=p; q.tries=0; q.hint=false; q.phase='q'; q.shown=T;
   const n=(p.vis&&p.vis.k==='col'&&String(p.ans).length>2)||c.g>=2?4:3, ch=p.choices||mkChoices(p.ans,n,p.extra||[]), sp=Math.min(88,(W-30)/ch.length), b=qBoard();
-  q.bubs=ch.map((v,j)=>({val:v,x:W/2+(j-(ch.length-1)/2)*sp,y:b.by+b.bh+46-30,r:ch.length>3?31:35,st:'idle',t:0,ph:Math.random()*6}));
+  q.bubs=ch.map((v,j)=>{ const o=bubTarget(j,ch.length); return {val:v,x:o.x,y:o.y-30,r:o.r,st:'idle',t:0,ph:Math.random()*6}; });
   if(!SIM){ sfx.kira(); sparkle(W/2,b.by+40,10); } log('prob',q.n); }
+// こたえの あわの 位置。ふつうは カードの 下に 1れつ。ひっさんは カードの 中の 右がわに 2×2
+function bubTarget(j,n){ const q=QZ, p=q&&q.p, b=qBoard(); if(p&&p.vis.k==='col') return {x:W/2+62+(j%2)*60, y:b.by+58+Math.floor(j/2)*70, r:28};
+  const sp=Math.min(88,(W-30)/n); return {x:W/2+(j-(n-1)/2)*sp, y:b.by+b.bh+46, r:n>3?31:35}; }
+// ほめ ことばの 高さ(あわの すぐ 下。ひっさんは カードの すぐ 下)
+const praiseY=()=>{ const b=qBoard(), p=QZ&&QZ.p; return b.by+b.bh+(p&&p.vis.k==='col'?24:96); };
 function updateProblems(dt){ const q=QZ; if(!q||!STG.on||!(state==='play'||state==='bloom')) return;
-  if(q.phase==='wait'){ q.wt-=dt; if(q.wt<=0) newProb(); return; }
-  const b=qBoard(), ty=b.by+b.bh+46; for(const u of q.bubs){ u.t+=dt; u.y+=(ty-u.y)*Math.min(1,dt*8); }
+  if(q.phase==='wait'){ q.wt-=dt; if(q.wt<=0&&!Q.some(x=>x.k==='dress')) newProb(); return; }   // 着替えを 待つ 間は つぎの 問題を 出さない
+  q.bubs.forEach((u,j)=>{ u.t+=dt; const ty=bubTarget(j,q.bubs.length).y; u.y+=(ty-u.y)*Math.min(1,dt*8); });
   if(q.phase==='ok'){ q.okT+=dt; if(q.okT>(q.p.kuku?1.9:1.1)){ if(STG.ok>=STG.goal){ if(state==='play') clearStage(); } else { q.phase='wait'; q.wt=0.9; q.p=null; q.bubs=[]; } } } }
 function updateQuiz(dt){ const q=QZ; if(!q) return; if(q.phase==='clear'){ q.okT+=dt; if(q.okT>4.2) endQuiz(); } }
 function quizTap(x,y){ const q=QZ; if(q&&q.phase==='clear'&&q.okT>2) q.okT=9; }
@@ -677,12 +685,12 @@ function probTap(x,y){ if(!probOn()) return false; const q=QZ;
   const b=qBoard(); if(y>b.by&&y<b.by+b.bh&&x>14&&x<W-14){ if(q.phase==='ok') q.okT=9; else sparkle(x,y,4); return true; }
   return false; }
 function answer(b){ const q=QZ, p=q.p;
-  if(b.val===p.ans){ b.st='ok'; b.t=0; q.phase='ok'; q.okT=0; q.res.push(q.tries===0); STG.ok++; if(G.stage>=0&&G.wear!==G.stage&&STG.ok===Math.ceil(STG.goal/2)) Q.push({k:'dress'}); sfx.pop(6); sfx.stamp(2); sparkle(b.x,b.y,30,null,240); flash(0.15,'#fff6fb');
+  if(b.val===p.ans){ b.st='ok'; b.t=0; q.phase='ok'; q.okT=0; q.res.push(q.tries===0); STG.ok++; if(G.stage>=0){ if(2*G.stage>wposMax()&&STG.ok===dressAt(STG.goal,artOk(colorKey(G.stage)))) Q.push({k:'dress'}); if(2*G.stage+1>wposMax()&&STG.ok===colorAt(STG.goal)&&artOk(colorKey(G.stage))) Q.push({k:'dress',color:1}); } if(STG.ok%2===0) teamRotate(); sfx.pop(6); sfx.stamp(2); sparkle(b.x,b.y,30,null,240); flash(0.15,'#fff6fb');
     if(!(p.kuku&&V('k'+p.kuku[0]+p.kuku[1],3))) V(pick(['seikai','seikai2','suteki','jouzu']),2);
     // ごほうび:たねが どっさり びんへ+お花
     suckFairies(b.x,b.y,q.tries===0);
     for(let i=0;i<2;i++) plantFlower(rnd(18,W-18),rnd(GY+14,H-30),{instant:1});
-    if(STG.ok===STG.goal-3&&!SIM) pop('あと すこし!',W/2,qBoard().by+qBoard().bh+90,{size:22,style:'gold'});
+    if(STG.ok===STG.goal-3&&!SIM) pop('あと すこし!',W/2,praiseY()-6,{size:22,style:'gold'});
     if(q.tries>0) weakAdd(p); else if(p.rev) weakDel(p);
     fastPraise(T-q.shown,q.tries===0,p);
     teamHop=T; { const tm=teamNow(); if(tm.length&&Math.random()<0.3) V(pick(tm).cheer,1,0.9); }
@@ -707,7 +715,7 @@ function updateSuck(f,dt){ const s=f.suck; s.t+=dt; if(s.t<s.d){ f.ph+=dt*12; re
 const FAST_W=['はやい!','すごく はやい!','スピード スター!','ちょう はやい!!','いなずまの はやさ!!','でんせつの はやさ!!!'];
 function fastPraise(dt,first,p){ const lim=(p.vis&&p.vis.k==='col')||String(p.ans).length>2?6:4;
   if(!first||dt>lim){ STG.fast=0; return; }
-  const n=STG.fast=(STG.fast||0)+1, L=Math.min(6,n), y=qBoard().by+qBoard().bh+96;
+  const n=STG.fast=(STG.fast||0)+1, L=Math.min(6,n), y=praiseY();
   log('fast',n); if(SIM) return;
   pop(FAST_W[L-1],W/2,y,{size:24+L*5,style:L>=3?'rainbow':'gold',life:1.3,vy:-20});
   sfx.kira(); if(L>=2){ sfx.up(); sparkle(W/2,y,16+L*8,null,200+L*30); }
@@ -717,9 +725,11 @@ function fastPraise(dt,first,p){ const lim=(p.vis&&p.vis.k==='col')||String(p.an
   if(L>=5){ petals(40); for(let i=0;i<20;i++) hearts(rnd(0,W),rnd(-30,40),1); S('stadium',0.4,1,0.2); }
   FX.speedT=T; }
 // つづけて はやいあいだ:画面の ふちが 虹色に 光り、レベル3から 集中線
-function drawSpeedAura(t){ const n=STG.on?(STG.fast||0):0; if(n<2||SIM) return; const L=Math.min(6,n), a=Math.min(1,0.25+L*0.12), w=6+L*4;
-  cx.save(); cx.globalAlpha=a*(0.75+Math.sin(t*8)*0.25); cx.lineWidth=w; cx.strokeStyle=rainbowCol(t*0.6); cx.strokeRect(w/2,w/2,W-w,H-w);
-  if(L>=3&&T-(FX.speedT||-9)<1.2){ const k=1-(T-FX.speedT)/1.2; cx.globalAlpha=k*0.5; cx.strokeStyle='#fff'; cx.lineWidth=2; for(let i=0;i<18+L*4;i++){ const ang=i/(18+L*4)*Math.PI*2+t, r1=Math.max(W,H)*0.45, r2=r1*(0.75+Math.random()*0.1); cx.beginPath(); cx.moveTo(W/2+Math.cos(ang)*r1,H*0.45+Math.sin(ang)*r1); cx.lineTo(W/2+Math.cos(ang)*r2,H*0.45+Math.sin(ang)*r2); cx.stroke(); } }
+// 12/2 虹色の 枠は 目が いたい(本人)→ 点滅しない やわらかい 光の ふち(パステルの ピンク〜金)。れんぞくで すこしずつ 太く・こく
+function drawSpeedAura(t){ const n=STG.on?(STG.fast||0):0; if(n<2||SIM) return; const L=Math.min(6,n), a=0.16+L*0.05, w=14+L*7;
+  cx.save(); const col=L>=5?'255,214,120':'255,170,210';
+  for(const [x0,y0,x1,y1,rx,ry,rw,rh] of [[0,0,0,w,0,0,W,w],[0,H,0,H-w,0,H-w,W,w],[0,0,w,0,0,0,w,H],[W,0,W-w,0,W-w,0,w,H]]){ const g=cx.createLinearGradient(x0,y0,x1,y1); g.addColorStop(0,`rgba(${col},${a})`); g.addColorStop(1,`rgba(${col},0)`); cx.fillStyle=g; cx.fillRect(rx,ry,rw,rh); }
+  if(L>=3&&T-(FX.speedT||-9)<1.2){ const k=1-(T-FX.speedT)/1.2; cx.globalAlpha=k*0.3; cx.strokeStyle='#fff'; cx.lineWidth=2; for(let i=0;i<18+L*4;i++){ const ang=i/(18+L*4)*Math.PI*2+t, r1=Math.max(W,H)*0.45, r2=r1*(0.75+Math.random()*0.1); cx.beginPath(); cx.moveTo(W/2+Math.cos(ang)*r1,H*0.45+Math.sin(ang)*r1); cx.lineTo(W/2+Math.cos(ang)*r2,H*0.45+Math.sin(ang)*r2); cx.stroke(); } }
   cx.restore(); }
 function weakAdd(p){ if(p.rev||G.weak.some(w=>w.txt===p.txt)) return; G.weak.push({txt:p.txt,ans:p.ans,vis:p.vis,extra:p.extra,kuku:p.kuku,choices:p.choices}); if(G.weak.length>24) G.weak.shift(); }
 function weakDel(p){ G.weak=G.weak.filter(w=>w.txt!==p.txt); }
@@ -731,68 +741,184 @@ function clearStage(){ const q=QZ, ok=q.res.filter(Boolean).length, acc=ok/Math.
   log('clear',G.stage); save(); }
 // クリアの あとは へんしん → たまご → そのまま つぎの ステージへ(ちずは 左上の 🗺 から)
 function endQuiz(){ const q=QZ, si=G.stage; QZ=null; STG.on=false; state='play'; musDuckTo(1); heroPose='happy'; heroT=1;
-  Q.push({k:'henshin'}); const m=TEAM.find(m2=>m2.at===si&&!G.team.includes(m2.id)); if(m) Q.push({k:'join',m}); Q.push({k:'egg',r:q.hm>=3?1:0}); Q.push({k:'next'}); }
+  Q.push({k:'henshin'}); const m=TEAM.find(m2=>m2.at===si&&!G.team.includes(m2.id)); if(m) Q.push({k:'join',m}); if(q.master) Q.push({k:'finale'}); Q.push({k:'next'}); }
 // ---- ドレスアップ(ステージの とちゅうで 衣装が かわる)----
+// 3つの かたち(docs/衣装の見せ方.md):
+//  up  … 同じテーマの 2段目・3段目。★が ふえる。3段目(さいきょう)は 最後に「つぎの ドレスは…?」の シルエット
+//  new … テーマが かわる時。今の ドレスが カードに なって ケースへ(しまう=ふえる)→ もとの すがた → 新しい テーマへ
+//  parade … 学年アップ・九九マスターの 時だけ、ケースの ドレスが ぐるっと まわる
 let DR=null;
 const THEME_NAME={detective:'たんてい',kimono:'きもの',patissier:'パティシエ',hakama:'はかま',gradeup:'しんきゅう スペシャル',space:'ほしぞら',mermaid:'マーメイド',ball:'ぶとうかい',goddess:'はなの めがみ',idol:'アイドル',angel:'てんし',master:'くく マスター'};
-function startDress(){ DR={t:0,old:heroArtKey()}; state='dress'; musDuckTo(0.4); V('henshin',3); sfx.up(); log('dress',G.stage); }
+const themeStart=i=>{ while(i>0&&OUTFIT_THEME[i-1]===OUTFIT_THEME[i]) i--; return i; };
+const themeLen=i=>{ const s=themeStart(i); let n=1; while(s+n<OUTFIT_THEME.length&&OUTFIT_THEME[s+n]===OUTFIT_THEME[s]) n++; return n; };
+const outfitKey=w=>w>=1?'hs'+pad2(w+1):'hero1_idle';
+const wearMax=()=>Math.max(G.wmax|0,G.wear|0);
+// 着替えの すすみ:ステージ s の 衣装=2s、その カラーチェンジ=2s+1。いちばん 先まで 着た ところ(あそびなおしでは 着替えない)
+const wposMax=()=>Math.max(G.wpm|0,2*wearMax()+(G.wb?1:0));
+const colorKey=w=>(w>=1?'hs'+pad2(w+1):'hs01')+'b';   // いちばん 先まで 着た 衣装(ずかん・あそびなおし 用)
+// ドレスの ケース:着おわった テーマの いちばん 派手な 衣装(いま 着ている テーマより 前の ぶん)
+function closetKeys(w){ const out=[], cur=themeStart(Math.max(0,w|0)); for(let s=0;s<cur;s+=themeLen(s)) out.push(outfitKey(s+themeLen(s)-1)); return out.filter(artOk); }
+const artImg=k=>(k.startsWith('h')&&G.col)?recolor(k,PAL_HUE[G.col]):ART.img[k];
+const SIL={};
+function sil(k,col){ const id=k+col; if(SIL[id]) return SIL[id]; if(!artOk(k)) return null; const im=ART.img[k], c=document.createElement('canvas'); c.width=im.width; c.height=im.height; const g=c.getContext('2d'); g.drawImage(im,0,0); g.globalCompositeOperation='source-in'; g.fillStyle=col; g.fillRect(0,0,c.width,c.height); return SIL[id]=c; }
+function imgAt(im,x,y,h,a){ if(!im||a<=0) return; const w=h*im.width/im.height; cx.save(); cx.globalAlpha=Math.min(1,a); cx.drawImage(im,x-w/2,y-h,w,h); cx.restore(); }
+function drawCard(k,x,y,h,a){ if(a<=0) return; const w=h*0.72; cx.save(); cx.globalAlpha=Math.min(1,a); cx.translate(x,y); cx.fillStyle='#fff'; cx.strokeStyle='#ff8fc4'; cx.lineWidth=Math.max(2,h*0.05); cx.beginPath(); if(cx.roundRect) cx.roundRect(-w/2,-h/2,w,h,h*0.12); else cx.rect(-w/2,-h/2,w,h); cx.fill(); cx.stroke();
+  const im=artOk(k)?artImg(k):null; if(im){ const s=Math.min((w-6)/im.width,(h-6)/im.height); cx.drawImage(im,-im.width*s/2,-im.height*s/2,im.width*s,im.height*s); } cx.restore(); }
+// ケースの ならび:n まいの カードの 位置と 大きさ
+function caseSlots(n,y){ const ch=Math.min(64,((W-24)/Math.max(1,n)-6)/0.72), sp=ch*0.72+6, x0=W/2-(n-1)*sp/2; return Array.from({length:n},(_,i)=>({x:x0+i*sp,y,h:ch})); }
 const DR_T=5.6;
-function updateDress(dt){ const d=DR; d.t+=dt;
-  if(d.t>=0.6&&!d.s0){ d.s0=1; sfx.swish(); S('cure',0.5,0.8); }
-  if(d.t>=1.9&&!d.sw){ d.sw=1; G.wear=G.stage; save(); flash(0.85); shake(3); sfx.jingle(1); S('stadium',0.45,1,0.15); if(!SIM){ confetti(180); for(let i=0;i<6;i++) setTimeout2(0.1+i*0.22,()=>firework(rnd(30,W-30),rnd(60,H*0.5))); } }
-  if(d.t>=2.3&&!d.v){ d.v=1; V(pick(['kawaii','suteki','flower']),3); }
-  if(d.t>=3.4&&!d.v2&&teamNow().length){ d.v2=1; S('cheer',0.5); const tm=teamNow(); V(pick(tm).cheer,2,0.3); }
-  if(d.t>=DR_T){ DR=null; state='play'; musDuckTo(1); heroPose='happy'; heroT=1.2; } }
-function dressTap(){ if(DR&&DR.t>3) DR.t=Math.max(DR.t,DR_T-0.4); }
+function startDress(){ const s=Math.max(0,G.stage), ts=themeStart(s), len=themeLen(s), lv=s-ts;
+  const kind=(s>0&&lv===0)?'new':'up', top=len>1&&lv===len-1&&ts+len<OUTFIT_THEME.length, parade=OUTFIT_THEME[s]==='gradeup'||OUTFIT_THEME[s]==='master', pre=kind==='new'?2.0:0;
+  DR={t:0,old:heroArtKey(),kind,pre,lv,len,top,next:top?outfitKey(ts+len):null,parade,case0:closetKeys(G.wear),end:pre+DR_T+(top?1.0:0)+(parade?2.5:0)};
+  state='dress'; musDuckTo(0.4); V('henshin',3); sfx.up(); log('dress',G.stage,kind); }
+function updateDress(dt){ const d=DR; d.t+=dt; const u=d.t-d.pre; if(d.kind==='color'){ updateColorDress(d); if(d.t>=d.end){ DR=null; state='play'; musDuckTo(1); heroPose='happy'; heroT=1.2; } return; }
+  if(d.kind==='new'){ if(d.t>=0.5&&!d.c0){ d.c0=1; sfx.swish(); } if(d.t>=1.3&&!d.c1){ d.c1=1; sfx.stamp(2); sfx.chime(); if(!SIM){ const sl=caseSlots(d.case0.length+1,H-96); const z=sl[sl.length-1]; sparkle(z.x,z.y,24,null,160); } } }
+  if(u>=0.6&&!d.s0){ d.s0=1; sfx.swish(); S('cure',0.5,0.8); }
+  if(u>=1.9&&!d.sw){ d.sw=1; G.wear=G.stage; G.wb=0; G.wmax=wearMax(); G.wpm=wposMax(); bookGlow(); G.tw=G.tw||{}; d.lineup=[]; teamNow().forEach(m=>{ if(isNewbie(m)&&artOk(colorKey(G.stage))) return; const k0=teamKey(m); G.tw[m.id]=G.wear; const k1=teamKey(m); if(k1!==k0) d.lineup.push(k1); }); save(); flash(0.85); shake(3); sfx.jingle(1); S('stadium',0.45,1,0.15); if(!SIM){ confetti(180); for(let i=0;i<6;i++) setTimeout2(0.1+i*0.22,()=>firework(rnd(30,W-30),rnd(60,H*0.5))); } }
+  if(u>=2.3&&!d.v){ d.v=1; V(pick(['kawaii','suteki','flower']),3); }
+  if(u>=3.4&&!d.v2&&(d.lineup||[]).length){ d.v2=1; S('cheer',0.5); const tm=teamNow(); V(pick(tm).cheer,2,0.3); }
+  if(d.top&&u>=4.6&&!d.q){ d.q=1; sfx.chime(); }
+  if(d.parade&&u>=4.2&&!d.p){ d.p=1; sfx.jingle(9); S('cheer',0.6); if(!SIM) confetti(120); }
+  if(d.t>=d.end){ DR=null; state='play'; musDuckTo(1); heroPose='happy'; heroT=1.2; } }
+function dressTap(){ if(DR&&DR.t>3) DR.t=Math.max(DR.t,DR.end-0.4); }
 function bigChara(key,x,y,h,a,rot){ if(!key||!artOk(key)) return; const im=(key.startsWith('h')&&G.col)?recolor(key,PAL_HUE[G.col]):ART.img[key], w=h*im.width/im.height;
   cx.save(); cx.globalAlpha=a; cx.translate(x,y); cx.rotate(rot||0); cx.drawImage(im,-w/2,-h,w,h); cx.restore(); }
-function drawDress(t){ const d=DR; if(!d) return; const tt=d.t, sw=tt>=1.9;
+const CL_T=3.2;
+// 1ステージ 2回の 着替え:正解 3割で その ステージの 衣装、7割で 色ちがい(どちらの 服も 4問 くらい 見える)。色ちがいの ない ステージ(ST11・28)は はんぶんで 1回
+const dressAt=(g,col)=>Math.round(g*(col?0.3:0.5)), colorAt=g=>Math.round(g*0.7);
+// 加わった ばかりの なかま(この ステージの 前に 加わって まだ きほんの 服):1回目の 着替えでは まだ きほんの 服で、いろチェンジで テーマの 服に なる(きほんの 服を 長く 見せる)
+const isNewbie=m=>m.at===G.stage-1&&((G.tw||{})[m.id]??-1)<0;
+function startColor(){ const nb=teamNow().filter(isNewbie); DR={t:0,kind:'color',old:heroArtKey(),pre:0,end:CL_T+(nb.length?1.4:0),nb,lineup:[]}; state='dress'; musDuckTo(0.45); sfx.up(); log('dress',G.stage,'color'); }
+function updateColorDress(d){ if(d.t>=0.4&&!d.s0){ d.s0=1; sfx.swish(); }
+  if(d.t>=1.4&&!d.sw){ d.sw=1; G.wb=1; G.wpm=wposMax(); G.tw=G.tw||{}; for(const m of d.nb||[]){ const k0=teamKey(m); G.tw[m.id]=G.wear; const k1=teamKey(m); if(k1!==k0) d.lineup.push(k1); } bookGlow(); save(); flash(0.6); sfx.jingle(9); if(!SIM){ confetti(100); sparkle(W/2,H*0.5,30,null,260); } }
+  if(d.t>=1.8&&!d.v){ d.v=1; V(pick(['kawaii','suteki']),3); }
+  if(d.t>=2.9&&!d.v2&&d.lineup.length){ d.v2=1; S('cheer',0.5); V(pick(d.nb).cheer,2,0.3); } }
+function drawColorDress(t){ const d=DR, tt=d.t;
+  cx.fillStyle=`rgba(40,15,70,${Math.min(0.6,tt*1.2)})`; cx.fillRect(0,0,W,H);
+  const zin=ease(Math.min(1,tt/0.5)), zout=tt>d.end-0.4?ease((tt-(d.end-0.4))/0.4):0, big=lerp(HERO_H,480,zin)*(1-zout*0.4), x=W/2, y=lerp(HY+40,H-60,zin)+Math.sin(t*2.5)*5;
+  const wave=clamp((tt-0.5)/0.9,0,1), cut=y-big*wave;   // 虹の 波が 足もとから 頭へ:波より 下は あたらしい 色
+  if(!d.sw){ bigChara(d.old,x,y,big,1,0); if(wave>0){ cx.save(); cx.beginPath(); cx.rect(0,cut,W,H); cx.clip(); bigChara(colorKey(G.stage),x,y,big,1,0); cx.restore(); }
+    if(wave>0&&wave<1){ for(let i=0;i<5;i++){ cx.fillStyle=`hsla(${i*60+t*200},95%,75%,.85)`; cx.fillRect(0,cut-6+i*3,W,3); } } }
+  else bigChara(heroArtKey(),x,y,big,1,0);
+  if(!SIM&&Math.random()<0.5) sparkle(x+rnd(-big*0.3,big*0.3),y-rnd(0,big),2,null,100);
+  if(tt>1.4){ const a=Math.min(1,(tt-1.4)*3), sc=1+Math.max(0,0.4-(tt-1.4)*1.2); cx.save(); cx.translate(W/2,H*0.13); cx.scale(sc,sc); txt('いろ チェンジ!',0,0,40,'rainbow',a); cx.restore(); }
+  if(tt>2.4&&d.lineup.length) crowd(d.lineup,H-10,185,Math.min(1,(tt-2.4)*3),t); }
+function drawDress(t){ if(DR&&DR.kind==='color') return drawColorDress(t); const d=DR; if(!d) return; const tt=d.t-d.pre, sw=tt>=1.9, endU=d.end-d.pre;
   // 画面を 暗くして スポットライト
-  cx.fillStyle=`rgba(40,15,70,${Math.min(0.72,tt*1.2)})`; cx.fillRect(0,0,W,H);
+  cx.fillStyle=`rgba(40,15,70,${Math.min(0.72,d.t*1.2)})`; cx.fillRect(0,0,W,H);
   const cyc=H*0.52; cx.save(); cx.translate(W/2,cyc-120); cx.rotate(t*0.5); for(let i=0;i<16;i++){ cx.rotate(Math.PI/8); cx.fillStyle=sw?`hsla(${i*22+t*60},90%,80%,.22)`:'rgba(255,240,220,.12)'; cx.beginPath(); cx.moveTo(0,0); cx.lineTo(-30,-560); cx.lineTo(30,-560); cx.fill(); } cx.restore();
   const g=cx.createRadialGradient(W/2,cyc-140,10,W/2,cyc-140,260); g.addColorStop(0,'rgba(255,250,225,.5)'); g.addColorStop(1,'rgba(255,250,225,0)'); cx.fillStyle=g; cx.fillRect(0,0,W,H);
+  const bob=Math.sin(t*2.5)*6;
+  // ---- new の まえだん:今の ドレスを カードに して ケースへ しまう → もとの すがた ----
+  if(tt<0){ const zin=ease(Math.min(1,d.t/0.6)), big=lerp(HERO_H,520,zin), x=W/2, y=lerp(HY+40,H-56,zin)+bob, n=d.case0.length, sl=caseSlots(n+1,H-96), dst=sl[n];
+    // ケース(下の 帯)
+    const ca=Math.min(1,d.t*3)*(d.t>d.pre-0.3?(d.pre-d.t)/0.3:1); cx.save(); cx.globalAlpha=ca*0.85; cx.fillStyle='rgba(255,220,240,.9)'; cx.beginPath(); const bw=Math.min(W-12,(n+1)*(dst.h*0.72+6)+24); if(cx.roundRect) cx.roundRect(W/2-bw/2,H-96-dst.h/2-10,bw,dst.h+20,16); else cx.rect(W/2-bw/2,H-96-dst.h/2-10,bw,dst.h+20); cx.fill(); cx.restore();
+    for(let i=0;i<n;i++) drawCard(d.case0[i],sl[i].x,sl[i].y,sl[i].h,ca);
+    if(d.t<0.9){ bigChara(d.old,x,y,big,1,0); if(d.t>0.45) imgAt(sil(d.old,'#fff'),x,y,big,(d.t-0.45)/0.45); }
+    else { const k=ease(Math.min(1,(d.t-0.9)/0.4)), cxp=lerp(x,dst.x,k), cyp=lerp(y-big*0.5,dst.y,k), ch=lerp(big*0.55,dst.h,k), land=d.t>1.3?1+Math.max(0,0.35-(d.t-1.3)*1.2):1;
+      // もとの すがた(ST1 の 絵)
+      const ba=Math.min(1,(d.t-0.9)/0.4); bigChara('hero1_pose',x,y,big*0.9,ba,Math.sin(d.t*3)*0.05);
+      drawCard(d.old,cxp,cyp,ch*land,ca); }
+    if(d.t>0.9){ const a=Math.min(1,(d.t-0.9)*3); txt('ドレスを しまったよ!',W/2,H*0.13,30,'pink',a); }
+    if(d.t>1.4){ const a=Math.min(1,(d.t-1.4)*3); txt('あたらしい ぼうけんへ!',W/2,H*0.13+42,26,'gold',a); }
+    return; }
   // キャラを アップに(ズームイン → くるっと)
-  const zin=ease(Math.min(1,tt/0.6)), zout=tt>DR_T-0.5?ease((tt-(DR_T-0.5))/0.5):0, big=lerp(232,430,zin)*(1-zout*0.5);
-  const bob=Math.sin(t*2.5)*6, x=W/2, y=lerp(HY+40,cyc+150,zin)+bob;
-  if(!sw){ const spin=tt>0.8?Math.sin((tt-0.8)*14)*0.08:0; bigChara(d.old,x,y,big,1,spin);
+  const zin=d.pre?1:ease(Math.min(1,tt/0.6)), zout=tt>endU-0.5?ease((tt-(endU-0.5))/0.5):0;
+  const qk=d.top?ease(clamp((tt-4.6)/0.4,0,1)):0, pk=d.parade?ease(clamp((tt-4.2)/0.5,0,1)):0;
+  const big=lerp(HERO_H,520,zin)*(1-zout*0.45)*(1-qk*0.36)*(1-pk*0.28), x=lerp(W/2,W*0.3,qk), y=lerp(HY+40,H-56,zin)+bob;
+  const oldK=d.kind==='new'?'hero1_pose':d.old;
+  if(!sw){ const spin=tt>0.8?Math.sin((tt-0.8)*14)*0.08:0; bigChara(oldK,x,y,big*(d.kind==='new'?0.9:1),1,spin);
     // リボンが まきつく
     if(tt>0.6){ const k=Math.min(1,(tt-0.6)/1.2); for(let i=0;i<8;i++){ cx.strokeStyle=`hsla(${i*45+t*260},95%,72%,.95)`; cx.lineWidth=9; cx.beginPath(); for(let a=0;a<7;a+=0.15){ const rr=(150-a*14)*(1.1-k*0.4)+Math.sin(tt*6+i)*10; cx.lineTo(x+Math.cos(a+tt*10+i*0.8)*rr,y-a*55*k-20+i*6); } cx.stroke(); } }
     if(tt>1.5){ cx.fillStyle=`rgba(255,255,255,${(tt-1.5)/0.4})`; cx.fillRect(0,0,W,H); } }
   else { const k=Math.min(1,(tt-1.9)/0.35), s2=1+Math.max(0,0.25-(tt-1.9)*0.6);
+    // パレード:ケースの ドレスが 主人公の まわりを まわる(うしろ半分 → 主人公 → まえ半分)
+    const pc=pk>0?closetKeys(G.wear):[], orb=i=>{ const an=tt*1.4+i/pc.length*Math.PI*2; return {x:x+Math.cos(an)*W*0.42*pk, y:y-big*0.5+Math.sin(an)*big*0.62*pk, f:Math.sin(an)>0}; };
+    pc.forEach((key,i)=>{ const o=orb(i); if(!o.f) drawCard(key,o.x,o.y,70,pk); });
     bigChara(heroArtKey(),x,y,big*s2,k,0);
+    pc.forEach((key,i)=>{ const o=orb(i); if(o.f) drawCard(key,o.x,o.y,70,pk); });
     if(!SIM&&Math.random()<0.6) sparkle(x+rnd(-big*0.35,big*0.35),y-rnd(0,big),2,null,120);
-    // 衣装の なまえ
-    const nm=THEME_NAME[OUTFIT_THEME[Math.min(G.wear,OUTFIT_THEME.length-1)]]||'';
-    if(tt>2.1){ const a=Math.min(1,(tt-2.1)*3), sc=1+Math.max(0,0.5-(tt-2.1)*1.5); cx.save(); cx.translate(W/2,H*0.13); cx.scale(sc,sc); txt('ドレスアップ!',0,0,42,'rainbow',a); cx.restore(); if(nm) txt(nm+' ドレス!',W/2,H*0.13+48,28,'gold',a); }
-    // なかまも あたらしい 衣装で ならぶ
-    const tm=teamNow(); if(tt>3.2&&tm.length){ const a=Math.min(1,(tt-3.2)*3); tm.forEach((m,i)=>{ let key='tm_'+m.id+'_'+OUTFIT_THEME[Math.min(G.wear,OUTFIT_THEME.length-1)]; if(!artOk(key)) key='team_'+m.id; const px=W/2+(i-(tm.length-1)/2)*Math.min(84,(W-40)/tm.length), hop=-Math.abs(Math.sin((t+i*0.3)*6))*10; bigChara(key,px,H-14+hop,150,a,0); }); } }
+    // つぎの ドレスの シルエット(さいきょうに なった 時)
+    if(qk>0&&d.next){ const sx=W*0.74, sh=big*1.05; imgAt(sil(d.next,'#3a2a50'),sx,y,sh,qk*0.92); txt('?',sx,y-sh*0.55,64,'gold',qk); }
+    // 衣装の なまえ と ★(テーマの なかで 何だんめ)
+    const nm=THEME_NAME[OUTFIT_THEME[Math.min(G.wear,OUTFIT_THEME.length-1)]]||'', stars=d.len>1?' '+'★'.repeat(d.lv+1)+'☆'.repeat(d.len-d.lv-1):'';
+    const ta=Math.max(0,1-qk*1.5-pk*1.5);
+    if(tt>2.1&&ta>0){ const a=Math.min(1,(tt-2.1)*3)*ta, sc=1+Math.max(0,0.5-(tt-2.1)*1.5); cx.save(); cx.translate(W/2,H*0.13); cx.scale(sc,sc); txt(d.kind==='new'?'あたらしい ドレス!':d.top?'さいきょう!':'ドレスアップ!',0,0,42,'rainbow',a); cx.restore(); if(nm) txt(nm+' ドレス!'+stars,W/2,H*0.13+48,28,'gold',a); }
+    if(qk>0) txt('つぎの ドレスは…?',W/2,H*0.13,36,'rainbow',qk);
+    if(pk>0) txt('ぜんぶの ドレスの ちから!',W/2,H*0.13,34,'rainbow',pk);
+    // なかまも あたらしい 衣装で ならぶ(パレードの 時は さがる)
+    const tm=d.lineup||[]; if(tt>3.2&&tm.length){ const a=Math.min(1,(tt-3.2)*3)*(1-pk); crowd(tm,H-10,185,a,t); } }
 }
 // ---- たんていの なかま(ステージを すすめると ふえる。オリジナルの キャラクター)----
-const TEAM=[{id:'blue',n:'ルル',at:3,c:'#5ec8ff',cheer:'c_blue'},{id:'yellow',n:'ポポ',at:9,c:'#ffc93c',cheer:'c_yellow'},{id:'purple',n:'ミミ',at:16,c:'#b38bff',cheer:'c_purple'},{id:'red',n:'ココ',at:22,c:'#ff7a8a',cheer:'c_red'}];
+const TEAM=[{id:'blue',n:'ルル',at:3,c:'#5ec8ff',cheer:'c_blue'},{id:'yellow',n:'ポポ',at:9,c:'#ffc93c',cheer:'c_yellow'},{id:'purple',n:'ミミ',at:16,c:'#b38bff',cheer:'c_purple'},{id:'red',n:'ココ',at:22,c:'#ff7a8a',cheer:'c_purple',evo:'purple'},
+  // 12/2 オリジナルの アイドル 5人(ステージ 2・7・13・20・26 の クリア後に 1人ずつ)。名前は 出さない
+  {id:'i_pink',at:1,c:'#ff8fc4',cheer:'kawaii'},{id:'i_lilac',at:6,c:'#b79cff',cheer:'suteki'},{id:'i_sun',at:12,c:'#ffc93c',cheer:'kawaii'},{id:'i_aqua',at:19,c:'#6fd0ff',cheer:'suteki'},{id:'i_ruby',at:25,c:'#ff6f8a',cheer:'kawaii'}];   // 12/2 red は purple と おなじ子(本人)。ST23 の あと purple が「ひかりの すがた」に かわる(声も おなじ)
 const DEMO=/[?&]demo/.test(location.search);   // 見学用:?demo で なかまを ぜんいん 表示
-const teamNow=()=>TEAM.filter(m=>DEMO||G.team.includes(m.id)||G.cur>m.at);
+// G.cur>m.at+1 は デバッグで とばした時の ため(クリア した すぐ あとは まだ「なかま登場」の まえ なので 出さない)
+const teamNow=()=>{ const l=TEAM.filter(m=>DEMO||G.team.includes(m.id)||G.cur>m.at+1); return l.filter(m=>!l.some(o=>o.evo===m.id)); };   // かわった あとの すがたが いれば もとの すがたは 出さない
+// なかまの 衣装:くわわった時は きほんの服(G.tw=-1)。つぎの ドレスアップで 主人公と いっしょに その時の テーマの服へ
+function teamKey(m){ const tw=G.tw||{}, w=tw[m.id]!=null?tw[m.id]:(G.wear|0); if(w>=0){ const k='tm_'+m.id+'_'+OUTFIT_THEME[Math.min(w,OUTFIT_THEME.length-1)]; if(artOk(k)) return k; } return 'team_'+m.id; }
 let JN=null, teamHop=-9;
-function startJoin(m){ JN={m,t:0}; state='join'; musDuckTo(0.5); V('newfriend',3); sfx.chime(); log('join',m.id); }
+function startJoin(m){ const from=m.evo?TEAM.find(o=>o.id===m.evo):null; JN={m,t:0,from,fromKey:from?teamKey(from):null}; state='join'; musDuckTo(0.5); if(!from) V('newfriend',3); sfx.chime(); log('join',m.id); }
 function updateJoin(dt){ const j=JN; j.t+=dt;
   if(j.t>=0.9&&!j.s1){ j.s1=1; flash(0.5); S('cure',0.7); sfx.jingle(9); if(!SIM){ confetti(120); sparkle(W/2,H*0.4,40,null,300); } }
-  if(j.t>=1.9&&!j.s2){ j.s2=1; V('j_'+j.m.id,4); }
-  if(j.t>=6){ if(!G.team.includes(j.m.id)) G.team.push(j.m.id); save(); JN=null; state='play'; musDuckTo(1); heroPose='happy'; heroT=1; } }
+  if(j.t>=1.9&&!j.s2){ j.s2=1; if(j.from) V('suteki',4); else V('j_'+j.m.id,4); }
+  if(j.t>=6){ if(!G.team.includes(j.m.id)) G.team.push(j.m.id); (G.tw=G.tw||{})[j.m.id]=-1; save(); { const tm=teamNow(), ni=tm.findIndex(m=>m.id===j.m.id); for(let k=0;k<=tm.length;k++) if(teamPair(k,tm.length).includes(ni)){ TROT.prev=TROT.k; TROT.k=k; TROT.t=T; break; } } JN=null; state='play'; musDuckTo(1); heroPose='happy'; heroT=1; } }
 function joinTap(){ if(JN&&JN.t>2.6) JN.t=Math.max(JN.t,5.6); }
 function drawJoin(t){ const j=JN; if(!j) return; const k=ease(Math.min(1,(j.t-0.3)/0.7));
   cx.fillStyle=`rgba(40,20,70,${Math.min(0.55,j.t*0.8)})`; cx.fillRect(0,0,W,H);
   // スポットライト
   cx.save(); const g=cx.createRadialGradient(W/2,H*0.45,10,W/2,H*0.45,200); g.addColorStop(0,'rgba(255,250,220,.55)'); g.addColorStop(1,'rgba(255,250,220,0)'); cx.fillStyle=g; cx.beginPath(); cx.arc(W/2,H*0.45,200,0,7); cx.fill(); cx.restore();
   cx.save(); cx.translate(W/2,H*0.45); cx.rotate(t*0.4); for(let i=0;i<12;i++){ cx.rotate(Math.PI/6); cx.fillStyle='rgba(255,240,200,.12)'; cx.beginPath(); cx.moveTo(0,0); cx.lineTo(-22,-320); cx.lineTo(22,-320); cx.fill(); } cx.restore();
-  const key='team_'+j.m.id; if(artOk(key)){ const im=ART.img[key], h=300, w=h*im.width/im.height; cx.save(); cx.globalAlpha=k; cx.translate(lerp(W+w,W/2,k),H*0.45+h/2+Math.sin(t*3)*4); cx.drawImage(im,-w/2,-h,w,h); cx.restore(); }
+  // へんしん(j.from):まん中で いまの 服 → 白く 光って → ひかりの すがた。あたらしい なかまは 右から すべって 入る
+  const key=j.from&&j.t<0.9?j.fromKey:'team_'+j.m.id, bob=Math.sin(t*3)*4;
+  if(artOk(key)){ const im=ART.img[key], h=390, w=h*im.width/im.height, kk=j.from?1:k; cx.save(); cx.globalAlpha=kk; cx.translate(j.from?W/2:lerp(W+w,W/2,k),H*0.45+h/2+bob); cx.drawImage(im,-w/2,-h,w,h); cx.restore();
+    if(j.from&&j.t>=0.5&&j.t<1.3) imgAt(sil(key,'#fff'),W/2,H*0.45+h/2+bob,h,1-Math.abs(j.t-0.9)/0.4); }
   else { cx.save(); cx.globalAlpha=k; cx.fillStyle=j.m.c; cx.beginPath(); cx.arc(W/2,H*0.4,70,0,7); cx.fill(); cx.restore(); }
-  if(j.t>0.6) txt('あたらしい なかま!',W/2,H*0.12,32,'rainbow',Math.min(1,(j.t-0.6)*3));
-  if(j.t>1.4){ const a=Math.min(1,(j.t-1.4)*3); txt('いっしょに なぞとき!',W/2,H*0.76,30,'gold',a); } }
-function drawTeam(t,front){ const tm=teamNow(); if(!tm.length) return; const slots=[[-114,26,166],[114,26,166],[-68,-4,140],[68,-4,140]];
-  tm.forEach((m,i)=>{ const sl=slots[i], isFront=i<2; if(isFront!==front) return; let key='tm_'+m.id+'_'+OUTFIT_THEME[Math.min(G.wear|0,OUTFIT_THEME.length-1)]; if(!artOk(key)) key='team_'+m.id; if(!artOk(key)) return; const im=ART.img[key], h=sl[2], w=h*im.width/im.height;
+  if(j.t>0.6) txt(j.from?'なかまが へんしん!':'あたらしい なかま!',W/2,H*0.12,32,'rainbow',Math.min(1,(j.t-0.6)*3));
+  if(j.t>1.4){ const a=Math.min(1,(j.t-1.4)*3); txt(j.from?'ひかりの すがた!':'いっしょに なぞとき!',W/2,H*0.76,30,'gold',a); } }
+// ---- フィナーレ(九九マスター=2ねんせいの さんすうを ぜんぶ おえた 時の 1回だけ)----
+// 28まいの ドレスが 1まいずつ ならんで(ここまでの あゆみ)→ 主人公と なかま ぜんいん →「ぜんぶ クリア!」
+let FN=null; const FN_T=11;
+function startFinale(){ FN={t:0,n:0}; state='finale'; musDuckTo(0.35); sfx.up(); log('finale'); }
+function updateFinale(dt){ const f=FN; f.t+=dt; const n=Math.min(OUTFIT_THEME.length,Math.floor(Math.max(0,f.t-0.6)/0.12));
+  if(n>f.n){ f.n=n; sfx.pop(Math.min(12,2+n%10)); }
+  if(f.t>=4.3&&!f.s1){ f.s1=1; flash(0.8); shake(3); sfx.jingle(1); S('stadium',0.5,1,0.2); V('master',4); if(!SIM){ confetti(220); for(let i=0;i<8;i++) setTimeout2(0.1+i*0.3,()=>firework(rnd(30,W-30),rnd(60,H*0.5))); } }
+  if(f.t>=6.5&&!f.s2){ f.s2=1; S('cheer',0.6); const tm=teamNow(); if(tm.length) V(pick(tm).cheer,2,0.3); }
+  if(f.t>=FN_T){ FN=null; state='play'; musDuckTo(1); heroPose='happy'; heroT=1.5; save(); } }
+function drawFinale(t){ const f=FN; if(!f) return; const tt=f.t, N=OUTFIT_THEME.length;
+  cx.fillStyle=`rgba(40,15,70,${Math.min(0.75,tt*1.5)})`; cx.fillRect(0,0,W,H);
+  cx.save(); cx.translate(W/2,H*0.45); cx.rotate(t*0.4); for(let i=0;i<18;i++){ cx.rotate(Math.PI/9); cx.fillStyle=`hsla(${i*20+t*50},90%,80%,${tt>4.3?0.2:0.08})`; cx.beginPath(); cx.moveTo(0,0); cx.lineTo(-34,-700); cx.lineTo(34,-700); cx.fill(); } cx.restore();
+  // ここまでの ドレス 28まい(7×4 に ならぶ → 主人公が 出ると うしろへ 小さく)
+  const back=tt>4.3?ease(Math.min(1,(tt-4.3)/0.6)):0, cols=7, ch=Math.min(78,(W-20)/cols/0.76), cw=ch*0.76;
+  for(let i=0;i<Math.min(f.n,N);i++){ const c=i%cols, r=Math.floor(i/cols), x0=W/2+(c-(cols-1)/2)*cw, y0=H*0.22+r*(ch+4), k=Math.min(1,(tt-0.6-i*0.12)/0.25);
+    drawCard(outfitKey(i),x0,lerp(y0+30,y0,ease(Math.max(0,k))),ch*(k<1?1.3-0.3*k:1),Math.max(0,k)*(1-back*0.6)); }
+  if(tt<4.3) txt('ここまでの ドレス',W/2,H*0.12,30,'gold',Math.min(1,tt*3));
+  if(back>0){ const tm=teamNow(), y=H-40;
+    bigChara(heroArtKey(),W/2,y-90,lerp(0,410,back),back,0);   // 主人公は おく、なかまは まえの れつ(顔が かくれない ように)
+    crowd(tm.map(teamKey),y+30,lerp(0,205,back),back,t);
+    if(!SIM&&Math.random()<0.7) sparkle(rnd(20,W-20),rnd(H*0.2,H*0.8),2,null,140);
+    const a=Math.min(1,(tt-4.6)*3); if(a>0){ cx.save(); cx.translate(W/2,H*0.1); const sc=1+Math.max(0,0.5-(tt-4.6)*1.5); cx.scale(sc,sc); txt('ぜんぶ クリア!',0,0,46,'rainbow',a); cx.restore(); }
+    if(tt>5.6){ const a2=Math.min(1,(tt-5.6)*3); txt('2ねんせいの さんすう',W/2,H*0.1+52,26,'gold',a2); txt('ぜんぶ できたね!',W/2,H*0.1+86,26,'gold',a2); } } }
+// なかまは 主人公の 左右に 2人ずつ。3人 以上の 時は 正解 3問ごとに 交代(すべって 入れかわる)。
+// 12/2 4人 ならべると うしろの 2人が ほとんど かくれて 見えなかった(本人)ため
+const TROT={k:0,prev:0,t:-9};
+function teamPair(k,n){ return n<=2?[0,1].slice(0,n):[(2*k)%n,(2*k+1)%n]; }
+function teamRotate(){ if(teamNow().length<=2) return; TROT.prev=TROT.k; TROT.k++; TROT.t=T; }
+// たくさんの なかまを ならべる(4人まで 1れつ、5人 以上は うしろの れつを 小さく 上に)
+function crowd(keys,y,h,a,t){ const n=keys.length; if(!n) return; const rows=n<=4?[keys]:[keys.slice(Math.ceil(n/2)),keys.slice(0,Math.ceil(n/2))];
+  rows.forEach((row,ri)=>{ const back=rows.length>1&&ri===0, hh=back?h*0.8:h, yy=back?y-h*0.32:y, sp=Math.min(hh*0.5,(W-30)/row.length);
+    row.forEach((k,i)=>{ const hop=-Math.abs(Math.sin((t+i*0.3+ri)*6))*8; bigChara(k,W/2+(i-(row.length-1)/2)*sp,yy+hop,hh,a,0); }); }); }
+function drawTeam(t,front){ const tm=teamNow(); if(!tm.length||front) return;
+  const n=tm.length, e=Math.min(1,(T-TROT.t)/0.6), dx=Math.min(132,W/2-48), sides=[-1,1];
+  const one=(m,side,i,a,off)=>{ const key=teamKey(m); if(!artOk(key)) return; const im=ART.img[key], h=200, w=h*im.width/im.height;
     const hop=(T-teamHop)<1.2?-Math.abs(Math.sin((T-teamHop-i*0.08)*9))*16*Math.max(0,1-(T-teamHop)/1.2):0, bob=Math.sin(t*2.2+i*1.3)*3;
-    const x=HX+sl[0], y=HY+40+sl[1];
-    cx.fillStyle='rgba(0,0,0,.12)'; cx.beginPath(); cx.ellipse(x,y,h*0.18,5,0,0,7); cx.fill();
-    cx.save(); cx.translate(x,y+hop+bob); if(sl[0]<0) cx.scale(-1,1); cx.drawImage(im,-w/2,-h,w,h); cx.restore(); }); }
+    const x=HX+side*(dx+off), y=HY+64;
+    cx.save(); cx.globalAlpha=a; cx.fillStyle='rgba(0,0,0,.12)'; cx.beginPath(); cx.ellipse(x,y,h*0.18,5,0,0,7); cx.fill();
+    cx.translate(x,y+hop+bob); if(side<0) cx.scale(-1,1); cx.drawImage(im,-w/2,-h,w,h); cx.restore(); };
+  const ease2=ease(e);
+  if(n>2&&e<1) teamPair(TROT.prev,n).forEach((ix,j)=>one(tm[ix],sides[j],ix,1-ease2,ease2*W*0.35));
+  teamPair(TROT.k,n).forEach((ix,j)=>one(tm[ix],sides[j],ix,n>2?ease2:1,n>2?(1-ease2)*W*0.35:0)); }
 const nextStageIdx=()=>G.cur<COURSE.length?G.cur:-1;
 function openMap(){ if(SIM){ startStage(nextStageIdx()); return; } renderMap(); openOv('map'); V('next',1); }
 
@@ -839,7 +965,8 @@ function drawVis(p,x,y,w,h,hint,t){ const v=p.vis, cxm=x+w/2; if(!v) return;
   else if(v.k==='array'){ if(v.hide&&!hint){ numT('?',cxm,y+50,40,'#e0c0d0'); return; } const ds=Math.min(13,(h-8)/v.m,(w-60)/v.d), r=ds*0.38, x0=cxm-v.d*ds/2;
     for(let j=0;j<v.m;j++){ for(let i=0;i<v.d;i++) dot(x0+i*ds+ds/2,y+4+j*ds+ds/2,r,j%2?'#ff8fb0':RED); if(hint) numT(String(v.d*(j+1)),x0+v.d*ds+22,y+4+j*ds+ds/2,Math.min(13,ds),'#c07a00'); } } }
 // ひっさん(たてに ならべる)
-function drawCol(p,bx,by,bw,bh,solved,hint,plain){ const v=p.vis, X0=W/2+46, cw=30, y1=by+70, y2=y1+48, sz=40;
+function drawCol(p,bx,by,bw,bh,solved,hint,plain){ const v=p.vis, X0=W/2-10,   // ひっさんは 左よせ、こたえは 右に 2×2(キャラの 顔に かからないように)
+  cw=30, y1=by+70, y2=y1+48, sz=40;
   const dg=(n,y,col=INK)=>{ String(n).split('').reverse().forEach((d2,i)=>numT(d2,X0-i*cw,y,sz,col)); };
   dg(v.a,y1); numT(v.op==='+'?'+':'−',X0-3*cw-8,y2,sz); dg(v.b,y2);
   cx.strokeStyle=INK; cx.lineWidth=3; cx.beginPath(); cx.moveTo(X0-3*cw-24,y2+28); cx.lineTo(X0+18,y2+28); cx.stroke();
@@ -862,8 +989,8 @@ function drawAnsBubble(b,t){ let s=1,a=1,dx=0; if(b.st==='ok'){ s=1+Math.min(0.6
 function banner(s,t2,sub){ const k=ease(Math.min(1,t2*3)); cx.save(); cx.globalAlpha=Math.min(1,t2*4); cx.fillStyle='rgba(255,255,255,.88)'; cx.fillRect(0,H*0.26,W,84); txt(s,W/2+(1-k)*W,H*0.26+42,34,'rainbow'); if(sub) txt(sub,W/2,H*0.26+100,18,'pink'); cx.restore(); }
 function drawQuiz(t){ const q=QZ; if(!q||q.phase!=='clear') return; const c=curCourse();
   cx.fillStyle='rgba(255,245,252,.35)'; cx.fillRect(0,0,W,H);
-  txt(q.master?'九九 マスター!!':'ステージ クリア!',W/2,H*0.2,q.master?40:36,'rainbow'); txt(c.n,W/2,H*0.2+44,20,'pink');
-  for(let i=0;i<q.hm;i++){ const k=Math.max(0,Math.min(1,(q.okT-0.4-i*0.35)*5)); if(k>0) hanamaru(W/2+(i-(q.hm-1)/2)*92,H*0.42,38*(k<1?2-k:1),k,3,t); } }
+  txt(q.master?'九九 マスター!!':'ステージ クリア!',W/2,H*0.12,q.master?40:36,'rainbow'); txt(c.n,W/2,H*0.12+42,20,'pink');
+  for(let i=0;i<q.hm;i++){ const k=Math.max(0,Math.min(1,(q.okT-0.4-i*0.35)*5)); if(k>0) hanamaru(W/2+(i-(q.hm-1)/2)*92,H*0.12+104,38*(k<1?2-k:1),k,3,t); } }   // キャラの 顔に かからない 高さ
 function drawProblem(t){ if(!probOn()) return; const q=QZ, p=q.p, {by,bh}=qBoard(), bx=14, bw=W-28, solved=q.phase==='ok';
   const ap=Math.min(1,(T-q.shown)*5); cx.save(); cx.globalAlpha=ap; cx.translate(0,(1-ap)*-30);
   cx.save(); cx.shadowColor='rgba(200,80,150,.25)'; cx.shadowBlur=12; cx.fillStyle='rgba(255,253,248,.96)'; rrect(bx,by,bw,bh,22); cx.fill(); cx.restore();
@@ -908,7 +1035,7 @@ function genCheck(){ const err=[];
 const butterflies=[], bubbles=[], evObj=[];
 let evT=4, lastEv='';
 function mkButterfly(free){ const l=Math.random()<0.5; return {x:l?-20:W+20,y:rnd(80,GY),vx:(l?1:-1)*rnd(40,70),ph:Math.random()*6.283,c:pick(['#ff9ccc','#ffd23f','#7fd3ff','#c8a8ff']),free,life:9}; }
-const EVENTS=['butterfly','bubble','star','rainbow','friend','season','butterfly','bubble','star'];
+const EVENTS=['butterfly','bubble','star','rainbow','season','butterfly','bubble','star'];   // 12/2 どうぶつの 来訪(friend)は やめた
 function startEvent(name){ lastEv=name; log('event',name);
   if(name==='butterfly'){ for(let i=0;i<8;i++) butterflies.push(mkButterfly()); V('butterfly',1); }
   if(name==='bubble'){ for(let i=0;i<12;i++) bubbles.push({x:rnd(20,W-20),y:H+rnd(10,200),r:rnd(12,22),vy:-rnd(40,70),ph:Math.random()*6.283}); V('bubble',1); }
@@ -930,9 +1057,9 @@ function updateEvents(dt){ if(state!=='play') return; evT-=dt;
   if(rainbowBridge>0) rainbowBridge-=dt; }
 function tapEvents(x,y){
   for(let i=evObj.length-1;i>=0;i--){ const o=evObj[i], rr=o.k==='unicorn'?54:40; if(Math.hypot(o.x-x,o.y-y)<rr){ evObj.splice(i,1);
-      if(o.k==='star'){ sparkle(o.x,o.y,30,null,260); sfx.kira(); Q.push({k:'egg',r:1}); log('evhit','star'); return true; }
+      if(o.k==='star'){ sparkle(o.x,o.y,30,null,260); sfx.kira(); spawnCluster(); log('evhit','star'); return true; }
       if(o.k==='friend'){ hearts(o.x,o.y,8); V('kawaii',1); for(let k=0;k<5;k++) seeds.push({x:o.x,y:o.y,sx:o.x,sy:o.y,t:-k*0.06,dur:0.55}); sfx.kira(); log('evhit','friend'); return true; }
-      if(o.k==='unicorn'){ sparkle(o.x,o.y,40,null,300); for(let k=0;k<3;k++) spawnCluster(); Q.push({k:'egg',r:1}); log('evhit','unicorn'); return true; } } }
+      if(o.k==='unicorn'){ sparkle(o.x,o.y,40,null,300); for(let k=0;k<3;k++) spawnCluster(); log('evhit','unicorn'); return true; } } }
   for(let i=butterflies.length-1;i>=0;i--){ const b=butterflies[i]; if(Math.hypot(b.x-x,b.y-y)<30){ butterflies.splice(i,1); sparkle(b.x,b.y,10,b.c); sfx.pop(6);
       for(let k=0;k<2;k++) seeds.push({x:b.x,y:b.y,sx:b.x,sy:b.y,t:-k*0.05,dur:0.5}); log('evhit','butterfly'); return true; } }
   for(let i=bubbles.length-1;i>=0;i--){ const b=bubbles[i]; if(Math.hypot(b.x-x,b.y-y)<b.r+12){ // しゃぼん玉は まわりも いっしょに はじける
@@ -965,7 +1092,7 @@ function update(dt){ T+=dt;
     if(k>=1){ seeds.splice(i,1); addSeed(s.rain); continue; }
     const e=ease(k); s.x=lerp(s.sx,JX+rnd(-8,8),e); s.y=lerp(s.sy,JY+16,e)-Math.sin(k*Math.PI)*60; }
   jar.wob=Math.max(0,jar.wob-dt); jar.full=Math.max(0,jar.full-dt); jar.shown+=(jar.n-jar.shown)*Math.min(1,dt*12);
-  if(state==='bloom') updateBloom(dt); else if(state==='reach') updateReach(dt); else if(state==='egg') updateEgg(dt); else if(state==='henshin') updateHenshin(dt); else if(state==='quiz') updateQuiz(dt); else if(state==='join') updateJoin(dt); else if(state==='dress') updateDress(dt);
+  if(state==='bloom') updateBloom(dt); else if(state==='reach') updateReach(dt); else if(state==='egg') updateEgg(dt); else if(state==='henshin') updateHenshin(dt); else if(state==='quiz') updateQuiz(dt); else if(state==='join') updateJoin(dt); else if(state==='dress') updateDress(dt); else if(state==='finale') updateFinale(dt);
   if(fever>0&&state!=='henshin'&&state!=='egg'){ fever=Math.max(0,fever-dt); if(fever===0) feverEnding=true; }
   if(feverEnding&&state==='play'){ feverEnding=false; feverEnd=T; musSet('normal'); if(jar.n>0) startBloom(true); }
   updateEvents(dt);
@@ -1008,6 +1135,7 @@ function tap(x,y,pid){
   if(state==='quiz'){ quizTap(x,y); return; }
   if(state==='join'){ joinTap(); sparkle(x,y,6); return; }
   if(state==='dress'){ sparkle(x,y,6); dressTap(); return; }
+  if(state==='finale'){ sparkle(x,y,8); if(FN&&FN.t>3) FN.t=Math.max(FN.t,FN_T-0.5); return; }
   if(state==='egg'){ eggTap(); sparkle(x,y,6); return; }
   if(state==='henshin'){ sparkle(x,y,8); sfx.note(); if(HS.t>2&&HS.sw){ HS.t=Math.max(HS.t,HS_T()-0.6); } return; }
   if(state==='reach'){ sparkle(x,y,6); sfx.note(); return; }
@@ -1059,15 +1187,18 @@ const PAL_HUE=[330,270,200,45];
 // ステージごとの 衣装(tools/make_outfit_jobs.py の STAGE と同じ)。主人公は hsNN、なかまは tm_<色>_<テーマ>
 const OUTFIT_THEME=["detective", "detective", "detective", "kimono", "kimono", "kimono", "patissier", "patissier", "patissier", "hakama", "gradeup", "space", "space", "space", "mermaid", "mermaid", "mermaid", "ball", "ball", "ball", "goddess", "goddess", "goddess", "idol", "idol", "idol", "angel", "master"];
 const pad2=n=>String(n).padStart(2,'0');
-function heroArtKey(){ const w=G.wear|0; if(w>=1&&artOk('hs'+pad2(w+1))) return 'hs'+pad2(w+1); const tier=1, pose=(heroPose==='happy'||heroPose==='excite')?'happy':(heroPose==='spin'||heroPose==='henshin')?'pose':'idle';
+function heroArtKey(){ const w=G.wear|0; if(G.wb&&artOk(colorKey(w))) return colorKey(w); if(w>=1&&artOk('hs'+pad2(w+1))) return 'hs'+pad2(w+1); const tier=1, pose=(heroPose==='happy'||heroPose==='excite')?'happy':(heroPose==='spin'||heroPose==='henshin')?'pose':'idle';
   for(const k of [`hero${tier}_${pose}`,`hero${tier}_idle`,`hero1_${pose}`,'hero1_idle']) if(artOk(k)) return k; return null; }
+const HERO_H=280; let heroZ=1;
 function drawHeroArt(x,y,t){ const k=heroArtKey(); if(!k) return false; const im=G.col?recolor(k,PAL_HUE[G.col]):ART.img[k], pose=heroPose;
   let bob=Math.sin(t*2.2)*4, rot=0, sx=1, sy=1;
   if(pose==='happy') bob=-Math.abs(Math.sin(t*9))*14; if(pose==='spin'){ rot=Math.sin(t*10)*0.15; bob=-8; } if(pose==='excite') bob=-Math.abs(Math.sin(t*12))*8;
   if(pose==='henshin'){ sx=1+Math.sin(t*8)*0.05; sy=1-Math.sin(t*8)*0.04; }
   sy*=1+Math.sin(t*2.2)*0.012;
-  const h=232, w=h*im.width/im.height;   // 2026-12-01 大きく(168→232)
-  cx.fillStyle='rgba(0,0,0,.13)'; cx.beginPath(); cx.ellipse(x,y+40,44,10,0,0,7); cx.fill();
+  // 2026-12-02 ふだん 280(168→232→280)。へんしん・クリアの 時は さらに 大きく(なめらかに)
+  const zt=state==='henshin'?1.28:(state==='quiz'&&QZ&&QZ.phase==='clear')?1.18:1; heroZ+=(zt-heroZ)*0.12;
+  const h=HERO_H*heroZ, w=h*im.width/im.height;
+  cx.fillStyle='rgba(0,0,0,.13)'; cx.beginPath(); cx.ellipse(x,y+40,52*heroZ,11,0,0,7); cx.fill();
   if(G.st>=10||state==='henshin'){ const g=cx.createRadialGradient(x,y-40,10,x,y-40,110); g.addColorStop(0,'rgba(255,255,210,.5)'); g.addColorStop(1,'rgba(255,255,210,0)'); cx.fillStyle=g; cx.beginPath(); cx.arc(x,y-40,110,0,7); cx.fill(); }
   cx.save(); cx.translate(x,y+40+bob); cx.rotate(rot); cx.scale(sx,sy); cx.drawImage(im,-w/2,-h,w,h); cx.restore();
   if(G.st>=5&&!SIM){ for(let i=0;i<3;i++){ const a=t*2+i*2.09; star(x+Math.cos(a)*72,y-70+Math.sin(a)*22+bob,5,'rgba(255,250,200,.9)'); } }
@@ -1238,7 +1369,7 @@ function drawBigNum(e,x,y,size,a=1){ const parts=jnum(e); cx.save(); cx.globalAl
   ws.forEach(([a1,a2])=>tw+=a1+a2+size*0.12); let sx=x-tw/2; const sc2=Math.min(1,(W-20)/tw); cx.translate(x,y); cx.scale(sc2,sc2); cx.translate(-x,-y);
   parts.forEach(([n,u,yomi],i)=>{ const [a1,a2]=ws[i]; txt(n,sx+a1/2,y,size,i===0?'rainbow':'gold'); if(u){ txt(u,sx+a1+a2/2,y+size*0.08,size*0.7,'pink'); txt(yomi,sx+a1+a2/2,y-size*0.62,size*0.28,'gold'); } sx+=a1+a2+size*0.12; });
   cx.restore(); }
-function drawHUD(t){ if(state==='quiz'||state==='join'||state==='dress') return;
+function drawHUD(t){ if(state==='quiz'||state==='join'||state==='dress'||state==='finale') return;
   // けいさんタイムまで の ゲージ(数字は出さない)。上に ステージの なまえ
   const c=curCourse(), k=STG.on?clamp(STG.ok/STG.goal,0,1):0; gaugeShown+=(k-gaugeShown)*0.1; const gx=W/2, gy=40, near=gaugeShown>0.85;
   cx.save(); cx.translate(gx+(near?Math.sin(t*30)*2:0),gy); cx.fillStyle='rgba(255,255,255,.75)'; rrect(-92,-20,184,40,20); cx.fill();
@@ -1252,7 +1383,7 @@ const PRAISE=['わあ!','すてき!','すごーい!','てんさい!','でんせ�
 function drawBloomOverlay(t){ const b=B; if(!b) return; const c0=b.burst+0.45, cd=b.L>=3?1.1:0.6;
   if(b.t>b.burst-0.3&&b.t<b.burst){ cx.fillStyle='rgba(255,255,255,.15)'; cx.fillRect(0,0,W,H); }   // しーん
   if(b.t>=b.burst+0.15){ const k=b.t-b.burst-0.15, a=Math.min(1,k*4), s=1+Math.max(0,0.4-k*1.2); cx.save(); cx.translate(W/2,H*0.2); cx.scale(s,s); txt(PRAISE[b.L-1],0,0,40+b.L*6,'rainbow',a); cx.restore(); }
-  if(b.t>=c0+cd){ const k=b.t-c0-cd, s=k<0.14?2.4-k*10:1; hanamaru(W/2,H*0.38,(42+b.L*6)*s,Math.min(1,k*7),b.L,t); } }
+  if(b.t>=c0+cd){ const k=b.t-c0-cd, s=k<0.14?2.4-k*10:1; hanamaru(W/2,H*0.25,(42+b.L*6)*s,Math.min(1,k*7),b.L,t); } }
 // はなまる(くるくるの まる と はなびら)
 function hanamaru(x,y,r,a,L,t){ cx.save(); cx.globalAlpha=a; cx.translate(x,y); cx.rotate(-0.12);
   const n=L>=4?10:8; for(let i=0;i<n;i++){ cx.save(); cx.rotate(i/n*Math.PI*2+(L>=5?t*0.6:0)); cx.fillStyle=L>=5?`hsl(${i*36},90%,66%)`:L>=3?'#ff7aa8':'#ff5c7c'; cx.beginPath(); cx.ellipse(0,-r*0.98,r*0.3,r*0.4,0,0,7); cx.fill(); cx.restore(); }
@@ -1293,21 +1424,20 @@ function drawHenshin(t){ const h=HS; if(!h) return; const tt=h.t, z=h.zoom?1.6:0
   if(t2>0&&t2<1.4){ // リボンが くるくる
     for(let i=0;i<5;i++){ cx.strokeStyle=`hsla(${i*70+t*200},90%,75%,.85)`; cx.lineWidth=6; cx.beginPath(); for(let a=0;a<6;a+=0.2){ const rr=60-a*6+Math.sin(t2*6+i)*6; cx.lineTo(HX+Math.cos(a+t2*8+i)*rr,HY-30-a*12+i*6); } cx.stroke(); } }
   if(t2>1.2){ const a=Math.min(1,(t2-1.2)*3); txt(stName(G.st),W/2,H*0.22,36,'rainbow',a); txt('に なったよ!',W/2,H*0.22+42,26,'pink',a); }
-  if(t2>2.4){ const a=Math.min(1,(t2-2.4)*3); cx.save(); cx.globalAlpha=a; cx.fillStyle='rgba(255,255,255,.85)'; cx.beginPath(); cx.roundRect?cx.roundRect(W/2-90,H*0.36-10,180,86,20):cx.rect(W/2-90,H*0.36-10,180,86); cx.fill();
-    txt('つぎは…?',W/2,H*0.36+12,20,'gold',a); cx.fillStyle='#3a2a50'; cx.globalAlpha=a*0.85; const nx=W/2, ny=H*0.36+64; // つぎの けしき の シルエット
+  if(t2>2.4){ const a=Math.min(1,(t2-2.4)*3); cx.save(); cx.globalAlpha=a; cx.fillStyle='rgba(255,255,255,.85)'; cx.beginPath(); cx.roundRect?cx.roundRect(W/2-90,(H-128)-10,180,86,20):cx.rect(W/2-90,(H-128)-10,180,86); cx.fill();
+    txt('つぎは…?',W/2,(H-128)+12,20,'gold',a); cx.fillStyle='#3a2a50'; cx.globalAlpha=a*0.85; const nx=W/2, ny=(H-128)+64; // つぎの けしき の シルエット
     cx.beginPath(); cx.rect(nx-26,ny-24,14,24); cx.rect(nx+12,ny-24,14,24); cx.rect(nx-12,ny-34,24,34); cx.moveTo(nx-30,ny-24); cx.lineTo(nx-19,ny-40); cx.lineTo(nx-8,ny-24); cx.moveTo(nx+8,ny-24); cx.lineTo(nx+19,ny-40); cx.lineTo(nx+30,ny-24); cx.moveTo(nx-16,ny-34); cx.lineTo(nx,ny-54); cx.lineTo(nx+16,ny-34); cx.fill(); cx.restore(); } }
 function drawSleep(t){ cx.fillStyle='rgba(20,20,70,.55)'; cx.fillRect(0,0,W,H); txt('おやすみ…',W/2,H*0.3,40,'gold'); for(let i=0;i<3;i++) txt('z',HX+30+i*14,HY-70-i*18-Math.sin(t*2+i)*4,18+i*6,'plain'); }
 function render(){ const t=T; cx.setTransform(DPR*SC,0,0,DPR*SC,0,0);
   const sx=FX.shake?rnd(-FX.shake,FX.shake):0, sy=FX.shake?rnd(-FX.shake,FX.shake):0; cx.translate(sx,sy);
   drawScene(G.st,t);
   // おにわの かざり
-  for(const p of G.placed){ const it=ITEMS[p.id]; if(!it) continue; const em=emoji(it[0],34); cx.drawImage(em,p.x*W-em.width/2,p.y*H-em.height/2); }
   drawFlowers(t); drawBloomSeeds();
   for(const f of friendsOut){ const em=emoji(FRIENDS[f.id][0],36), hp=f.hop>0?-Math.sin(f.hop*12)*10:-Math.abs(Math.sin(f.t*6))*3; cx.save(); cx.translate(f.x,f.y+hp); if(f.vx<0) cx.scale(-1,1); cx.drawImage(em,-em.width/2,-em.height); cx.restore(); }
   if(state!=='quiz') for(const f of fairies) if(!f.suck) drawFairy(f);   // キャラが 見えるよう うしろに
   for(const b of butterflies){ cx.save(); cx.translate(b.x,b.y); const fl=Math.abs(Math.sin(b.ph)); cx.fillStyle=b.c; cx.beginPath(); cx.ellipse(-7*fl,0,8*fl+1,10,0.4,0,7); cx.ellipse(7*fl,0,8*fl+1,10,-0.4,0,7); cx.fill(); cx.fillStyle='#5a3a4a'; cx.fillRect(-1.5,-7,3,14); cx.restore(); }
   for(const b of bubbles){ cx.strokeStyle='rgba(255,255,255,.95)'; cx.lineWidth=2.5; cx.fillStyle=`hsla(${(b.ph*60)%360},90%,85%,.3)`; cx.beginPath(); cx.arc(b.x,b.y,b.r,0,7); cx.fill(); cx.stroke(); cx.fillStyle='#fff'; cx.beginPath(); cx.arc(b.x-b.r*0.4,b.y-b.r*0.4,b.r*0.2,0,7); cx.fill(); }
-  if(state!=='dress'){ drawTeam(t,false); drawHero(HX,HY,t); drawTeam(t,true); } drawJar(t);
+  if(state!=='dress'&&state!=='finale'){ drawTeam(t,false); drawHero(HX,HY,t); drawTeam(t,true); } drawJar(t);
   // すいこみ中は びんの くちに 光の うず
   const sn=fairies.reduce((a,f)=>a+(f.suck&&f.suck.t>=f.suck.d?1:0),0); if(sn&&!SIM){ cx.save(); cx.translate(JX,JY-2); for(let i=0;i<3;i++){ cx.rotate(t*6+i*2.1); cx.strokeStyle=`hsla(${(t*300+i*120)%360},95%,75%,.8)`; cx.lineWidth=4; cx.beginPath(); cx.ellipse(0,0,46-i*10,12-i*2.5,0,0.3,Math.PI*1.6); cx.stroke(); } cx.restore(); txt('ぎゅいーん!',JX+72,JY-28+Math.sin(t*20)*2,18,'rainbow',0.95); }
   if(state!=='quiz') for(const f of fairies) if(f.suck) drawFairy(f);
@@ -1323,6 +1453,7 @@ function render(){ const t=T; cx.setTransform(DPR*SC,0,0,DPR*SC,0,0);
   if(state==='quiz') drawQuiz(t);
   if(state==='join') drawJoin(t);
   if(state==='dress') drawDress(t);
+  if(state==='finale') drawFinale(t);
   drawSpeedAura(t);
   drawProblem(t);
   for(const p of FX.pops){ const k=p.t/p.life, a=k<0.8?1:1-(k-0.8)/0.2, s=1+Math.max(0,0.35-p.t*1.6); txt(p.text,p.x,p.y,p.size*s,p.style,a); }
@@ -1341,13 +1472,15 @@ const anyOv=()=>!!document.querySelector('.ov.on');
 function openOv(id){ initAudio(); musOn=true; document.querySelectorAll('.ov').forEach(o=>o.classList.remove('on')); $(id).classList.add('on'); sfx.ui(); }
 function closeOv(){ initAudio(); musOn=true; document.querySelectorAll('.ov').forEach(o=>o.classList.remove('on')); sfx.ui(); }
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeOv));
-let bookTab='fl';
-function renderBook(){ const tabs=[['fl','🌸'],['fr','🐰'],['it','🎀']]; $('tabs').innerHTML='';
+let bookTab='dr';
+function renderBook(){ const tabs=[['dr','👗']]; bookTab='dr'; $('tabs').innerHTML='';   // 12/2 ずかんは ドレス だけ
+ 
   tabs.forEach(([k,ic])=>{ const b=document.createElement('button'); b.className='tab'+(bookTab===k?' on':''); b.textContent=ic; b.onclick=()=>{ bookTab=k; sfx.ui(); renderBook(); }; $('tabs').appendChild(b); });
-  const P=$('pages'); P.innerHTML=''; const total=bookTab==='fl'?FL_N:24, have=G[bookTab];
+  const P=$('pages'); P.innerHTML=''; const DRS=OUTFIT_THEME.flatMap((_,i)=>[[outfitKey(i),2*i],[colorKey(i),2*i+1]]).filter(([k])=>artOk(k)), total=bookTab==='dr'?DRS.length:FL_N, have=bookTab==='dr'?DRS.map(([k,p])=>p<=wposMax()?1:0):G[bookTab];   // 👗=いままで 着た ドレス(ステージの じゅんに)
   for(let p=0;p<Math.ceil(total/PAGE);p++){ const pg=document.createElement('div'); pg.className='page'; let all=true;
     for(let i=p*PAGE;i<Math.min(total,(p+1)*PAGE);i++){ const c=document.createElement('div'); c.className='cell'; const h=have[i];
       if(!h){ all=false; c.classList.add('no'); c.textContent='?'; }
+      else if(bookTab==='dr'){ const u=(window.FS_ART||{})[DRS[i][0]]; if(u){ const im=document.createElement('img'); im.src=u; im.alt=''; im.style.cssText='height:92%;max-width:92%;object-fit:contain'; c.appendChild(im); } }
       else if(bookTab==='fl'){ const cc=document.createElement('canvas'); cc.width=cc.height=96; cc.getContext('2d').drawImage(flowerSprite(i),0,0); c.appendChild(cc); c.title=flName(i); }
       else { const it=(bookTab==='fr'?FRIENDS:ITEMS)[i]; c.textContent=it[0]; c.title=it[1]; if(h>=2){ const s=document.createElement('span'); s.className='st'; s.textContent='✨'.repeat(Math.min(3,h-1)); c.appendChild(s); } }
       c.onclick=()=>{ if(!h) return; sfx.kira(); c.animate([{transform:'scale(1)'},{transform:'scale(1.25)'},{transform:'scale(1)'}],{duration:300}); };
@@ -1375,17 +1508,18 @@ function renderPar(){ const L=['なし','10ぷん','20ぷん','30ぷん'], vols=
   document.querySelectorAll('[data-v]').forEach(r=>r.oninput=()=>{ G.vol[r.dataset.v]=+r.value; volApply(); save(); });
   $('pt').textContent=Math.floor(playTime/60);
   $('unlock').onclick=()=>{ G.cur=COURSE.length-1; save(); renderPar(); };
-  $('reset').onclick=()=>{ if(confirm('ずかん・お庭・おともだちが すべて消えます。よろしいですか?')&&confirm('ほんとうに消しますか?(もとに戻せません)')){ try{ localStorage.removeItem(SAVE_KEY); }catch(_){} location.reload(); } }; }
+  $('reset').onclick=()=>{ if(confirm('ずかん・お庭・おともだちが すべて消えます。よろしいですか?')&&confirm('ほんとうに消しますか?(もとに戻せません)')) resetAll(); }; }
 
 // =====================================================================
 //  ループ
 // =====================================================================
 // ---- ステージの ちず ----
 function renderMap(){ const B2=$('mapBody'); B2.innerHTML=''; let g=0; const nx=nextStageIdx();
-  const hk=(window.FS_ART||{})[G.st>=20?'hero3_idle':G.st>=10?'hero2_idle':'hero1_happy']; if(hk){ const im=document.createElement('img'); im.src=hk; im.style.cssText='display:block;height:150px;margin:0 auto -6px;filter:drop-shadow(0 4px 8px rgba(200,80,150,.25))'; B2.appendChild(im); }
+  const hk=(window.FS_ART||{})[heroArtKey()||'hero1_happy']; if(hk){ const im=document.createElement('img'); im.src=hk; im.style.cssText='display:block;height:150px;margin:0 auto -6px;filter:drop-shadow(0 4px 8px rgba(200,80,150,.25))'; B2.appendChild(im); }
   COURSE.forEach((c,i)=>{ if(c.g!==g){ g=c.g; const h=document.createElement('div'); h.className='gr'; h.textContent=g===1?'🌱 1ねんせい':'🌷 2ねんせい'; B2.appendChild(h); }
     const r=G.sres[i], lock=i>G.cur, cur=i===nx, b=document.createElement('button'); b.className='node'+(lock?' lock':'')+(cur?' cur':'');
-    b.innerHTML=`<span class="no">${lock?'🔒':i+1}</span><span>${c.n}</span><span class="hm">${r?'💮'.repeat(r.h):cur?'🧚':''}</span>`;
+    const ok=(window.FS_ART||{})[outfitKey(i)], face=r&&ok?`<i style="display:block;width:100%;height:100%;border-radius:50%;background:#fff url(${ok}) no-repeat 50% 9%/210% auto"></i>`:'';
+    b.innerHTML=`<span class="no">${lock?'🔒':face||i+1}</span><span>${c.n}</span><span class="hm">${r?'💮'.repeat(r.h):cur?'🧚':''}</span>`;
     if(!lock) b.onclick=()=>{ closeOv(); startStage(i); }; B2.appendChild(b); if(cur) setTimeout(()=>b.scrollIntoView({block:'center'}),60); });
   if(G.cur>=3){ const b=document.createElement('button'); b.className='go'; b.style.background='#9b6bff'; b.textContent='🔁 おさらい'; b.onclick=()=>{ closeOv(); startStage(-1); }; B2.appendChild(b); }
   const go=document.createElement('button'); go.className='go'; go.textContent=nx>=0?`▶ ステージ ${nx+1}へ`:'▶ おさらい'; go.onclick=()=>{ closeOv(); startStage(nx); }; B2.insertBefore(go,B2.firstChild); }
@@ -1403,13 +1537,14 @@ function dbgOverlay(){ cx.setTransform(DPR*SC,0,0,DPR*SC,0,0);
   cx.fillText(`DEBUG st=${G.st} stage=${G.stage+1} cur=${G.cur} x${DBG.speed}`,8,H-60); cx.fillText(`state=${state} ok=${STG.ok}/${STG.goal} jar=${jar.n}`,8,H-46); cx.fillText(`team=${teamNow().length} weak=${G.weak.length}${DBG.auto?' AUTO':''}`,8,H-32); }
 function renderDbg(){ const B2=$('dbgBody'); const btn=(label,fn,on)=>`<button data-a="${fn}" class="${on?'on':''}">${label}</button>`;
   B2.innerHTML=`<h2 style="margin:0 0 6px">🐞 デバッグ</h2>
+  <div>${btn('🔄 さいしょから(リセット)','reset')}</div>
   <h3>ステージ</h3><select id="dbgSt">${COURSE.map((c,i)=>`<option value="${i}" ${i===(DBG.sel??G.stage)?'selected':''}>${i+1}. ${c.n}</option>`).join('')}<option value="-1">おさらい</option></select>
-  <div style="margin-top:10px">${btn('このステージへ','go')}${btn('いまのステージを クリア','clear')}${btn('この衣装を 着る','wear')}</div>
+  <div style="margin-top:10px">${btn('このステージへ','go')}${btn('いまのステージを クリア','clear')}${btn('この衣装を 着る','wear')}${btn('ドレスアップを 見る','dress')}</div>
   <div style="margin-top:10px">${btn('自動で 正解','auto',DBG.auto)}${btn('×4','sp4',DBG.speed===4)}</div>`;
   $('dbgSt').onchange=e=>{ DBG.sel=+e.target.value; };
   B2.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>dbgDo(b.dataset.a)); }
 function dbgDo(a){ const close=()=>closeOv();
-  if(a==='go'){ close(); state='play'; B=E=HS=JN=null; G.cur=Math.max(G.cur,+$('dbgSt').value); startStage(+$('dbgSt').value); return; }
+  if(a==='go'){ close(); state='play'; B=E=HS=JN=null; G.tw={}; G.cur=Math.max(G.cur,+$('dbgSt').value); startStage(+$('dbgSt').value); return; }
   if(a==='clear'){ close(); if(STG.on&&QZ){ STG.ok=STG.goal; if(!QZ.res.length) QZ.res=[true]; if(state==='play') clearStage(); else { QZ.phase='ok'; QZ.okT=9; QZ.p=QZ.p||{kuku:null}; } } return; }
   if(a==='unlock'){ G.cur=COURSE.length-1; save(); renderDbg(); return; }
   if(a==='show'){ DBG.show=!DBG.show; renderDbg(); return; }
@@ -1419,8 +1554,8 @@ function dbgDo(a){ const close=()=>closeOv();
   if(a.startsWith('join')){ close(); state='play'; startJoin(TEAM[+a.slice(4)]); return; }
   if(a==='teamall'){ G.team=TEAM.map(m=>m.id); save(); renderDbg(); return; }
   if(a==='teamnone'){ G.team=[]; G.cur=Math.min(G.cur,TEAM[0].at); save(); renderDbg(); return; }
-  if(a==='wear'){ G.wear=Math.max(0,+$('dbgSt').value); save(); close(); return; }
-  if(a==='dress'){ close(); if(state==='play'){ G.stage=Math.max(0,+$('dbgSt').value); G.wear=-1; startDress(); } return; }
+  if(a==='wear'){ G.wear=G.wmax=Math.max(0,+$('dbgSt').value); G.wb=0; G.wpm=2*G.wear; G.tw={}; save(); close(); return; }
+  if(a==='dress'){ close(); if(state==='play'){ G.stage=Math.max(0,+$('dbgSt').value); G.wear=G.wmax=Math.max(0,G.stage-1); G.wb=0; G.wpm=2*G.wear; G.tw={}; startDress(); } return; }
   if(a==='henshin'){ close(); if(state==='play') startHenshin(); return; }
   if(a==='jar'){ close(); jar.n=60; jar.shown=60; return; }
   if(a==='egg'){ close(); if(state==='play') startEgg(2); return; }
@@ -1428,13 +1563,13 @@ function dbgDo(a){ const close=()=>closeOv();
   if(a==='star'){ close(); startEvent('star'); return; }
   if(a==='bfly'){ close(); startEvent('butterfly'); return; }
   if(a==='weak'){ G.weak=[]; save(); renderDbg(); return; }
-  if(a==='reset'){ if(confirm('データを ぜんぶ けしますか?')){ try{ localStorage.removeItem(SAVE_KEY); }catch(_){} location.reload(); } return; } }
+  if(a==='reset'){ if(confirm('さいしょから はじめますか?(ステージ・衣装・なかま・ずかんが ぜんぶ きえます)')) resetAll(); return; } }
 if(DBG.on){ $('bDbg').style.display='block'; $('bDbg').addEventListener('click',()=>{ renderDbg(); openOv('dbg'); }); }
 let last=performance.now();
 function frame(now){ const dt=Math.min(0.05,(now-last)/1000); last=now; if(!window.__frozen){ if(!anyOv()){ for(let k=0;k<DBG.speed;k++) update(dt); if(DBG.auto) dbgAuto(); } render(); if(DBG.on) dbgOverlay(); } requestAnimationFrame(frame); }
 window.addEventListener('resize',resize); resize(); applyCss(); layoutStage();
 for(let i=0;i<4;i++) spawnCluster();
-for(const k of Object.keys(G.fr).map(Number).slice(-4)) addFriendOut(k,false);
+
 // まえに さかせた お花を すこし 植えておく(ひらいた瞬間から にぎやかに)
 for(let i=0;i<Math.min(40,G.blooms*4);i++) plantFlower(rnd(18,W-18),rnd(GY+14,H-30),{instant:1,delay:-1});
 document.addEventListener('visibilitychange',()=>{ if(document.hidden){ save(); if(AC) AC.suspend&&AC.suspend(); } else if(AC) AC.resume&&AC.resume(); });
@@ -1450,7 +1585,7 @@ window.__fs={
   freeze(on){ window.__frozen=on; },
   setJar(n){ jar.n=n; jar.shown=n; }, setStage(s){ G.st=s; layoutStage(); }, bloom(){ startBloom(); }, egg(r=0){ startEgg(r); }, reach(jl=3){ startReach(jl); }, fever(){ startFever(); }, henshin(){ startHenshin(); }, event(n){ startEvent(n); },
   tap(x,y){ lastInput=T; tap(x,y,1); }, fairies, flowers, genCheck, COURSE,
-  stage(i){ startStage(i); }, quiz(i,hint){ startStage(i); FX.pops.length=0; newProb(); if(hint) QZ.hint=true; }, nextQ(){ newProb(); }, join(k){ startJoin(TEAM[k]); }, TXT, textReset(){ TXT.length=0; }, fast(n){ STG.fast=n-1; fastPraise(0.5,true,{vis:{k:'none'},ans:1}); }, get W(){ return W; }, dress(i){ G.stage=i; G.wear=Math.max(0,i-1); startDress(); }, team(n){ G.team=TEAM.slice(0,n).map(m=>m.id); }, clearNow(){ STG.ok=STG.goal; QZ.res=QZ.res.concat([1,1,1,1,1,1,1,1,1,1]); clearStage(); }, get QZ(){ return QZ; },
+  stage(i){ startStage(i); }, quiz(i,hint){ startStage(i); FX.pops.length=0; newProb(); if(hint) QZ.hint=true; }, nextQ(){ newProb(); }, join(k){ startJoin(TEAM[k]); }, finale(){ startFinale(); }, teamKey(k){ return teamKey(TEAM[k]); }, TXT, textReset(){ TXT.length=0; }, fast(n){ STG.fast=n-1; fastPraise(0.5,true,{vis:{k:'none'},ans:1}); }, get W(){ return W; }, dress(i){ G.stage=i; G.wear=G.wmax=Math.max(0,i-1); G.wb=0; G.wpm=2*G.wear; startDress(); }, color(i){ G.stage=i; G.wear=G.wmax=i; G.wb=0; G.wpm=2*i; startColor(); }, team(n){ G.team=TEAM.slice(0,n).map(m=>m.id); }, clearNow(){ STG.ok=STG.goal; QZ.res=QZ.res.concat([1,1,1,1,1,1,1,1,1,1]); clearStage(); }, get QZ(){ return QZ; },
   // ボット:こどもが あそぶ ように タップする(1秒に rate 回)。びんは ねらいの数に なったら さかせる
   sim(sec,rate=2.5,seed){ SIM=true; const dt=1/30; let nextTap=0, target=pick([8,12,15,25,35,50,60]); LOG.length=0; const t0=T;
     for(let k=0;k<sec/dt;k++){ update(dt);
@@ -1463,7 +1598,21 @@ window.__fs={
           else { const f=fairies.filter(q=>q.pop<0&&!q.popK); if(f.length){ const q=pick(f); tap(q.x+rnd(-8,8),q.y+rnd(-8,8),1); } else tap(rnd(0,W),rnd(100,GY),1); } }
         else tap(W/2,H/2,1); } }
     SIM=false; return LOG.map(x=>[+(x[0]-t0).toFixed(2),x[1],x[2]]); },
+  // 28ステージ ぜんぶを 正解だけで 通して、だれが 何を 着て 画面に いるかの 変化を 記録する(tools/flow_audit.py)
+  get THEMES(){ return OUTFIT_THEME; }, get TEAM(){ return TEAM.map(m=>({id:m.id,at:m.at,evo:m.evo||null})); },
+  // もう クリアした ステージ i を あそびなおして、服・ずかんが もどらないか しらべる
+  replayCheck(i){ SIM=true; const w0=G.wear+(G.wb?0.5:0), b0=wposMax(); let dress=0; startStage(i); for(let k=0;k<30*240;k++){ update(1/30); if(state==='dress') dress=1; if(probOn()&&QZ.phase==='q'){ const b=QZ.bubs.find(x=>x.st==='idle'&&x.val===QZ.p.ans); if(b&&k%10===0) tap(b.x,b.y,1); } else if(state!=='play'&&k%10===0) tap(W/2,H/2,1); if(G.stage!==i&&state==='play') break; } SIM=false; return {w0,w1:G.wear+(G.wb?0.5:0),b0,b1:wposMax(),dress,hero:heroArtKey()}; },
+  audit(maxSec=5000,rate=3){ SIM=true; const dt=1/30, out=[], t0=T; let prev='', nextTap=0, target=12;
+    const snap=()=>JSON.stringify({st:state,stage:G.stage,hero:heroArtKey(),team:teamNow().map(m=>m.id+':'+teamKey(m)).join(','),lineup:DR?(DR.lineup||[]).join(','):'',dr:DR?DR.kind+(DR.top?'+top':'')+(DR.parade?'+parade':''):'',drsw:DR?(DR.sw?1:0):0,jn:JN?JN.m.id:'',ok:STG.ok,goal:STG.goal,wear:G.wear,book:OUTFIT_THEME.flatMap((_,i)=>[[outfitKey(i),2*i],[colorKey(i),2*i+1]]).filter(([k,p])=>artOk(k)&&p<=wposMax()).length,bookAll:OUTFIT_THEME.flatMap((_,i)=>[outfitKey(i),colorKey(i)]).filter(artOk).length,closet:closetKeys(G.wear).length,stageOn:STG.on?1:0});
+    for(let k=0;k<maxSec/dt;k++){ update(dt); const s=snap(); if(s!==prev){ out.push([+(T-t0).toFixed(2),s]); prev=s; }
+      if(G.cur>=COURSE.length&&G.stage<0&&state==='play') break;
+      if(T-t0>=nextTap){ nextTap=T-t0+1/rate; lastInput=T;
+        if(probOn()&&QZ.phase==='q'){ const b=QZ.bubs.find(b2=>b2.st==='idle'&&b2.val===QZ.p.ans); if(b) tap(b.x,b.y,1); }
+        else if(state==='play'){ if(jar.n>=target){ tap(JX,JY+JH/2,1); target=pick([8,12,15,25]); } else { const f=fairies.filter(q=>q.pop<0&&!q.popK); if(f.length){ const q=pick(f); tap(q.x,q.y,1); } } }
+        else tap(W/2,H/2,1); } }
+    SIM=false; return out; },
 };
+for(const m of TEAM) if(G.cur>m.at&&!G.team.includes(m.id)) Q.push({k:'join',m});   // なかま登場の とちゅうで とじても 見のがさない
 requestAnimationFrame(frame);
 setTimeout(()=>{ G.first=0; renderMap(); $('map').classList.add('on'); },60);
 })();
